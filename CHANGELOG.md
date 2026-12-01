@@ -6,6 +6,10 @@
 - On .NET 11 a `double` value converted to `decimal` - e.g. a `Float` variable for a `decimal` argument - is rounded to 15 significant digits as on earlier .NET versions (`1.2` -> `1.2m`). .NET 11's own conversion keeps the binary value's full precision (`1.1999999999999999555910790150`), so without this the argument got that value. A filter comparing a `double` field with a `decimal` field (`amount == estimate`) is still a plain cast, so EF translates it to SQL; evaluated in memory on .NET 11 it follows the runtime's conversion.
 - On .NET 11 a filter date of `T24:00:00` (e.g. `"2023-01-15T24:00:00"`) is midnight of the next day. Filter dates are parsed by `DateTime.Parse`, which accepts the ISO 8601 end-of-day time since .NET 11; earlier versions reject it.
 
+## Fixes
+
+- A field returning a list of a nullable value type (`List<double?>`, `int?[]`, `IEnumerable<Guid?>`) is a list of its scalar with nullable items (`[Float]`). Building the schema failed with ``No schema type found for dotnet type 'Nullable`1'``. An array of a nullable value type, or of a nullable reference type (`string?[]`), also has nullable items in the schema: they were non-null (`[Int!]`) and only generic collections read their item's nullability.
+
 # 6.4.3
 
 ## Fixes
