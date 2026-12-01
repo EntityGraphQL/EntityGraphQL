@@ -601,7 +601,9 @@ public static class SchemaBuilder
         // type itself, not its key/value pairs.
         if (baseReturnType.IsEnumerableOrArray() && !baseReturnType.IsDictionary())
             baseReturnType = baseReturnType.GetEnumerableOrArrayType()!;
-        return baseReturnType;
+        // a list of a nullable value type (List<double?>, int?[]) is a list of its scalar; the schema types are
+        // registered by the underlying type, so Nullable<T> itself is never found
+        return baseReturnType.GetNonNullableType();
     }
 
     internal static (string name, string description) GetNameAndDescription(MemberInfo prop, ISchemaProvider schema, ISchemaType? fromType = null)

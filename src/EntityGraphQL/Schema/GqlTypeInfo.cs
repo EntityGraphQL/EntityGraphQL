@@ -23,7 +23,7 @@ public class GqlTypeInfo
         TypeDotnet = typeDotnet;
         IsList = TypeDotnet.IsEnumerableOrArray();
         TypeNotNullable = TypeDotnet.IsValueType && !TypeDotnet.IsNullableType();
-        ElementTypeNullable = false;
+        ElementTypeNullable = IsElementNullable(TypeDotnet, null);
     }
 
     /// <summary>
@@ -39,7 +39,20 @@ public class GqlTypeInfo
         TypeDotnet = typeDotnet;
         IsList = TypeDotnet.IsEnumerableOrArray();
         TypeNotNullable = nullability != null ? nullability.ReadState == NullabilityState.NotNull : TypeDotnet.IsValueType && !TypeDotnet.IsNullableType();
-        ElementTypeNullable = nullability != null && nullability.GenericTypeArguments.Length > 0 && nullability.GenericTypeArguments[0].ReadState == NullabilityState.Nullable;
+        ElementTypeNullable = IsElementNullable(TypeDotnet, nullability);
+    }
+
+    /// <summary>
+    /// Whether a list's items may be null: as the nullability context says (an array's element, a generic collection's
+    /// type argument: <c>string?[]</c>, <c>List&lt;string?&gt;</c>), else when the item is a nullable value type
+    /// (<c>int?[]</c>, <c>List&lt;double?&gt;</c>).
+    /// </summary>
+    private static bool IsElementNullable(Type typeDotnet, NullabilityInfo? nullability)
+    {
+        var element = nullability?.ElementType ?? (nullability?.GenericTypeArguments.Length > 0 ? nullability.GenericTypeArguments[0] : null);
+        if (element != null)
+            return element.ReadState == NullabilityState.Nullable;
+        return typeDotnet.IsEnumerableOrArray() && typeDotnet.GetEnumerableOrArrayType()?.IsNullableType() == true;
     }
 
     /// <summary>

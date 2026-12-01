@@ -36,6 +36,10 @@
 - A context read extracted from a service field that uses the field's arguments (`(user, args, srv) => srv.Score(user.Tags.Take(args.n))`) is now bound to each selection's own argument values, so aliases like `a: extra(n: 1) b: extra(n: 2)` return their own results.
 - An error from a resolver that throws while the query executes now includes the field's `path` (e.g. `["b"]` for `{ b: boom }`), as other field errors already did. It was `null`, so a client could only tell which field failed from the message.
 
+## Fixes
+
+- A field returning a list of a nullable value type (`List<double?>`, `int?[]`, `IEnumerable<Guid?>`) is a list of its scalar with nullable items (`[Float]`). Building the schema failed with ``No schema type found for dotnet type 'Nullable`1'``. An array of a nullable value type, or of a nullable reference type (`string?[]`), also has nullable items in the schema: they were non-null (`[Int!]`) and only generic collections read their item's nullability.
+
 # 6.4.3
 
 ## Fixes
