@@ -164,8 +164,6 @@ public static class SchemaIntrospection
         foreach (ISchemaType schemaType in schema.GetNonContextTypes().Where(s => s.IsEnum))
         {
             var typeElement = new TypeElement("ENUM", schemaType.Name) { Description = schemaType.Description, EnumValues = [] };
-            if (schemaType.Name.StartsWith("__", StringComparison.InvariantCulture))
-                continue;
 
             if (!visibility.IsTypeVisible(schemaType))
                 continue;
@@ -208,7 +206,7 @@ public static class SchemaIntrospection
             type.Name = "String";
             type.OfType = null;
         }
-        else if (clrType.IsEnum)
+        else if (clrType.IsEnum || typeInfo.SchemaType.IsEnum)
         {
             type.Kind = "ENUM";
             type.Name = typeInfo.SchemaType.Name;
@@ -376,10 +374,18 @@ public static class SchemaIntrospection
             {
                 Description = directive.Description,
                 IsRepeatable = directive.IsRepeatable,
+                IsDeprecated = directive.DeprecationReason != null,
+                DeprecationReason = directive.DeprecationReason,
                 Locations = directive.Location.Select(i => i.GetDescription())!,
                 Args = directive
                     .GetArguments(schema)
-                    .Values.Select(arg => new InputValue(arg.Name, BuildType(schema, arg.Type, arg.Type.TypeDotnet, true)) { Description = arg.Description, DefaultValue = null })
+                    .Values.Select(arg => new InputValue(arg.Name, BuildType(schema, arg.Type, arg.Type.TypeDotnet, true))
+                    {
+                        Description = arg.Description,
+                        DefaultValue = null,
+                        IsDeprecated = arg.IsDeprecated,
+                        DeprecationReason = arg.DeprecationReason,
+                    })
                     .ToArray(),
             })
             .ToList();

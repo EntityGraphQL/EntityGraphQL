@@ -13,4 +13,5 @@ public enum TypeSystemDirectiveLocation
     EnumValue,
     InputObject,
     InputFieldDefinition,
+    DirectiveDefinition,
 }

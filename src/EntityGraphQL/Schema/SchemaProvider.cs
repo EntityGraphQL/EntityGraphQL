@@ -130,6 +130,11 @@ public class SchemaProvider<TContextType> : ISchemaProvider, IDisposable
         if (introspectionEnabled)
         {
             // add types first as fields from the other types may refer to these types
+            AddEnum<Models.TypeKind>("__TypeKind", "An enum describing what kind of type a given `__Type` is.");
+            AddEnum<Models.DirectiveLocation>(
+                "__DirectiveLocation",
+                "A Directive can be adjacent to many parts of the GraphQL language, a __DirectiveLocation describes one such possible adjacencies."
+            );
             var typeElement = AddType<Models.TypeElement>("__Type", "Information about types");
             AddType<Models.EnumValue>("__EnumValue", "Information about enums").AddAllFields();
             AddType<Models.InputValue>(
@@ -414,8 +419,17 @@ public class SchemaProvider<TContextType> : ISchemaProvider, IDisposable
             .ReplaceField("args", new { includeDeprecated = false }, (f, p) => f.Args.Where(a => p.includeDeprecated || !a.IsDeprecated), "Arguments for the field");
         Type<Models.Directive>("__Directive")
             .ReplaceField("args", new { includeDeprecated = false }, (d, p) => d.Args.Where(a => p.includeDeprecated || !a.IsDeprecated), "Arguments for the directive");
+        Type<Models.TypeElement>("__Type").ReplaceField("kind", t => t.Kind!, "The kind of type").Returns("__TypeKind");
+        Type<Models.Directive>("__Directive").ReplaceField("locations", d => d.Locations, "Where the directive can be used").Returns("__DirectiveLocation");
+        // per the GraphQL spec (September 2026) deprecated directives are hidden unless includeDeprecated is true
+        Type<Models.Schema>("__Schema")
+            .ReplaceField("directives", new { includeDeprecated = false }, (s, p) => s.Directives.Where(d => p.includeDeprecated || !d.IsDeprecated), "Directives supported by the schema");
 
-        Query().ReplaceField("__schema", "Introspection of the schema").Resolve<QueryRequestContext>((db, requestContext) => SchemaIntrospection.Make(this, requestContext)).Returns("__Schema").AsService();
+        Query()
+            .ReplaceField("__schema", "Introspection of the schema")
+            .Resolve<QueryRequestContext>((db, requestContext) => SchemaIntrospection.Make(this, requestContext))
+            .Returns("__Schema")
+            .AsService();
         Query()
             // __type is nullable per the GraphQL spec - an unknown (or unauthorized) type name returns null, not an error
             .ReplaceField("__type", new { name = ArgumentHelper.Required<string>() }, "Query a type by name")
@@ -1352,8 +1366,29 @@ public class SchemaProvider<TContextType> : ISchemaProvider, IDisposable
                     ValidateArgumentIsBuildable(schemaType, field, arg, argSchemaType);
                 }
             }
+
+            if (schemaType.IsInput && InputObjectHasUnbreakableCycle(schemaType, []))
+                throw new EntityGraphQLSchemaException(
+                    $"Input type '{schemaType.Name}' can never be given a value: each way to provide one requires another value of a type in the same cycle. Make a field in the cycle nullable or a list."
+                );
         }
     }
+
+    // An input object no finite value can be given (GraphQL spec, September 2026). A plain input object needs a value
+    // for each of its non-null fields; a OneOf input object needs one of its fields
+    private static bool InputObjectHasUnbreakableCycle(ISchemaType inputObject, HashSet<ISchemaType> visited)
+    {
+        if (visited.Contains(inputObject))
+            return true;
+        var nextVisited = new HashSet<ISchemaType>(visited) { inputObject };
+        var fields = inputObject.GetFields().Where(f => !f.Name.StartsWith("__", StringComparison.Ordinal));
+        if (inputObject.Directives.Any(d => d is OneOfDirective))
+            return fields.All(f => InputFieldTypeHasUnbreakableCycle(f.ReturnType, nextVisited));
+        return fields.Any(f => f.ReturnType.TypeNotNullable && InputFieldTypeHasUnbreakableCycle(f.ReturnType, nextVisited));
+    }
+
+    private static bool InputFieldTypeHasUnbreakableCycle(GqlTypeInfo fieldType, HashSet<ISchemaType> visited) =>
+        !fieldType.IsList && fieldType.SchemaType.IsInput && InputObjectHasUnbreakableCycle(fieldType.SchemaType, visited);
 
     /// <summary>
     /// A document variable is built as the dotnet type of the GraphQL type it declares (see

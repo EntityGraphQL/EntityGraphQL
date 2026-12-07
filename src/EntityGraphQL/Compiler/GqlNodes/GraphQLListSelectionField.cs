@@ -148,7 +148,12 @@ public class GraphQLListSelectionField : BaseGraphQLQueryField
         {
             if (withoutServiceFields && HasServices)
                 return null;
-            return listContext;
+            // nothing to select on this pass as everything selected is a service field - the services pass selects it -
+            // or a list of scalars, which has no selection set
+            if ((withoutServiceFields && HasServicesAtOrBelow(fragments)) || Field?.ReturnType.SchemaType.RequiresSelection != true)
+                return listContext;
+            // an empty selection set - {} or every field skipped - is a list of objects with no fields
+            selectionFields ??= [];
         }
 
         (listContext, selectionFields, nextFieldContext) = ProcessExtensionsSelection(listContext, selectionFields, nextFieldContext, argumentParams, contextChanged, replacer);

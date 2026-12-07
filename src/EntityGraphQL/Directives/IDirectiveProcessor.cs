@@ -18,6 +18,12 @@ public interface IDirectiveProcessor
     bool IsRepeatable => false;
 
     /// <summary>
+    /// Non-null marks the directive deprecated, with this reason. A deprecated directive still works; introspection
+    /// hides it unless __schema { directives(includeDeprecated: true) } and the schema SDL marks it @deprecated
+    /// </summary>
+    string? DeprecationReason => null;
+
+    /// <summary>
     /// Return the Type used for the directive arguments
     /// </summary>
     /// <returns></returns>

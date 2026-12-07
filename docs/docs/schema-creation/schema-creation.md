@@ -241,6 +241,9 @@ Call `schema.Validate()` once you have finished setting your schema up - after a
 - a field argument can never be built from a query variable, because the GraphQL type it is declared as is
   registered against a different dotnet type - a variable is built as the dotnet type of its GraphQL type, and
   `AddTypeMapping` only affects the other direction. See the caution in [Scalar types](./scalar-types)
+- an input type can never be given a value, because every way to fill it needs another value of a type in the
+  same cycle - e.g. `input A { b: B! }` and `input B { a: A! }`, or a `@oneOf` input whose every field leads back
+  to it. Make a field in the cycle nullable or a list
 
 ```cs
 services.AddGraphQLSchema<DemoContext>()

@@ -39,4 +39,6 @@ schema.AddDirective(new IncludeDirective());
 
 A custom `IDirectiveProcessor` can override the `IsRepeatable` property (defaults to `false`) to allow the directive to be used multiple times at one location. Directives are exposed in introspection including `isRepeatable`.
 
+To deprecate a custom directive, override `DeprecationReason` (defaults to `null`). A deprecated directive still works, but introspection only lists it with `__schema { directives(includeDeprecated: true) }`, where `isDeprecated` and `deprecationReason` describe it, and the schema SDL marks it `@deprecated(reason: "...")`. Arguments on the directive's arguments class marked `[Obsolete]` are deprecated arguments, as on fields.
+
 These directives work on the internal representation of the query fields (see `BaseGraphQLField.Directives`) — they operate on the query graph before execution, not the data result.

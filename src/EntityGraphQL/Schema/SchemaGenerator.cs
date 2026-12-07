@@ -61,7 +61,11 @@ public class SchemaGenerator
             if (includeDescriptions && !string.IsNullOrEmpty(directive.Description))
                 schemaBuilder.AppendLine($"\"\"\"{EscapeString(directive.Description)}\"\"\"");
 
-            schemaBuilder.AppendLine($"directive @{directive.Name}{GetDirectiveArgs(schema, directive)} on {string.Join(" | ", directive.Location.Select(i => i.GetDescription()))}");
+            var deprecated = directive.DeprecationReason == null ? "" : Deprecated(directive.DeprecationReason);
+            var repeatable = directive.IsRepeatable ? " repeatable" : "";
+            schemaBuilder.AppendLine(
+                $"directive @{directive.Name}{GetDirectiveArgs(schema, directive)}{deprecated}{repeatable} on {string.Join(" | ", directive.Location.Select(i => i.GetDescription()))}"
+            );
         }
         schemaBuilder.AppendLine();
 
@@ -164,9 +168,7 @@ public class SchemaGenerator
             }
 
             if (f.Value.IsDeprecated)
-            {
-                arg += string.IsNullOrEmpty(f.Value.DeprecationReason) ? " @deprecated" : $" @deprecated(reason: \"{f.Value.DeprecationReason}\")";
-            }
+                arg += Deprecated(f.Value.DeprecationReason);
 
             return arg;
         });
@@ -257,9 +259,11 @@ public class SchemaGenerator
         if (args == null || args.Count == 0)
             return string.Empty;
 
-        var allArgs = string.Join(", ", args.Select(f => f.Key + ": " + f.Value.Type.GqlTypeForReturnOrArgument));
+        var allArgs = string.Join(", ", args.Select(f => f.Key + ": " + f.Value.Type.GqlTypeForReturnOrArgument + (f.Value.IsDeprecated ? Deprecated(f.Value.DeprecationReason) : "")));
         return string.IsNullOrEmpty(allArgs) ? string.Empty : $"({allArgs})";
     }
+
+    private static string Deprecated(string? reason) => string.IsNullOrEmpty(reason) ? " @deprecated" : $" @deprecated(reason: \"{reason}\")";
 
     private static string OutputSchemaType(ISchemaProvider schema, ISchemaType schemaType, bool includeDescriptions, SchemaVisibility visibility)
     {

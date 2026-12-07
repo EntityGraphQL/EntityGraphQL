@@ -44,6 +44,7 @@ namespace EntityGraphQL.Schema.Directives
                 TypeSystemDirectiveLocation.ArgumentDefinition,
                 TypeSystemDirectiveLocation.InputFieldDefinition,
                 TypeSystemDirectiveLocation.EnumValue,
+                TypeSystemDirectiveLocation.DirectiveDefinition,
             };
 
         public void ProcessField(Models.Field field)

@@ -112,6 +112,10 @@ public partial class Directive
 
     public bool IsRepeatable { get; set; }
 
+    public bool IsDeprecated { get; set; }
+
+    public string? DeprecationReason { get; set; }
+
     public IEnumerable<string> Locations { get; set; } = Array.Empty<string>();
 
     public IEnumerable<InputValue> Args { get; set; } = Array.Empty<InputValue>();
@@ -132,3 +136,44 @@ public partial class EnumValue
 
     public string? DeprecationReason { get; set; }
 }
+
+// The __TypeKind and __DirectiveLocation enum types. Introspection returns the kinds and locations as strings, as it
+// always has, so a serializer without a string enum converter still writes their names; these define the enum types
+// the spec declares them as. Member names are the GraphQL enum value names.
+#pragma warning disable CA1707 // the spec's names have underscores
+internal enum TypeKind
+{
+    SCALAR,
+    OBJECT,
+    INTERFACE,
+    UNION,
+    ENUM,
+    INPUT_OBJECT,
+    LIST,
+    NON_NULL,
+}
+
+internal enum DirectiveLocation
+{
+    QUERY,
+    MUTATION,
+    SUBSCRIPTION,
+    FIELD,
+    FRAGMENT_DEFINITION,
+    FRAGMENT_SPREAD,
+    INLINE_FRAGMENT,
+    VARIABLE_DEFINITION,
+    SCHEMA,
+    SCALAR,
+    OBJECT,
+    FIELD_DEFINITION,
+    ARGUMENT_DEFINITION,
+    INTERFACE,
+    UNION,
+    ENUM,
+    ENUM_VALUE,
+    INPUT_OBJECT,
+    INPUT_FIELD_DEFINITION,
+    DIRECTIVE_DEFINITION,
+}
+#pragma warning restore CA1707
