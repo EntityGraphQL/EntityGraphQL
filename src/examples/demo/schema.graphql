@@ -7,10 +7,10 @@ schema {
 scalar Boolean
 """Char scalar"""
 scalar Char
-"""Date with time scalar"""
-scalar Date
 """Date value only scalar"""
 scalar DateOnly
+"""Date with time scalar"""
+scalar DateTime
 """DateTimeOffset scalar"""
 scalar DateTimeOffset
 """Float scalar"""
@@ -108,7 +108,7 @@ type Movie {
 	id: Int!
 	name: String!
 	rating: Float!
-	released: Date!
+	released: DateTime!
 	"""Writers in the movie"""
 	writers: [Person!]
 }
@@ -149,9 +149,9 @@ type Person {
 	"""Show the person's age"""
 	age: Int!
 	children: [Person!]!
-	died: Date
+	died: DateTime
 	directorOf: [Movie!]!
-	dob: Date!
+	dob: DateTime!
 	"""Get Director of based on filter"""
 	filteredDirectorOf(filter: String): [Movie!]
 	firstName: String!
@@ -172,6 +172,14 @@ type PersonConnection {
 	pageInfo: PageInfo!
 	"""Total count of items in the collection"""
 	totalCount: Int!
+}
+
+"""Metadata about an edge of page result"""
+type PersonEdge {
+	"""The cursor for this items position within the collection"""
+	cursor: String!
+	"""The item of the collection"""
+	node: Person!
 }
 
 """Metadata about a Person page (paging over people)"""
@@ -231,12 +239,12 @@ type Mutation {
 	addActor2(firstName: String!, lastName: String!, movieId: Int!): [Person!]!
 	addActor3(names: [String!]!, movieId: Int!): [Person!]!
 	"""Add a new Movie object"""
-	addMovie(name: String!, rating: Float!, genre: Genre!, released: Date!): Movie!
+	addMovie(name: String!, rating: Float!, genre: Genre!, released: DateTime!): Movie!
 	"""Example of a mutation that takes 0 arguments"""
 	exampleNoArgs: Movie!
 	"""Example of a mutation that does not use the context or arguments but does use registered services"""
 	exampleNoArgsWithService: Int!
 	"""Add a new Movie object"""
-	updateMovie(id: Int!, name: String, rating: Float, directorId: Int, genre: Genre, released: Date): Movie!
+	updateMovie(id: Int!, name: String, rating: Float, directorId: Int, genre: Genre, released: DateTime): Movie!
 }
 
