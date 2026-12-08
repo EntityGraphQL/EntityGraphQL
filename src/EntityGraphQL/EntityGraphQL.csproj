@@ -4,7 +4,7 @@
     <LangVersion>14.0</LangVersion>
     <AssemblyName>EntityGraphQL</AssemblyName>
     <PackageId>EntityGraphQL</PackageId>
-    <PackageVersion>6.5.0</PackageVersion>
+    <PackageVersion>6.6.0</PackageVersion>
     <Description>A GraphQL library for .NET. Compiles queries into .NET Expressions (LinqProvider) for runtime execution against object graphs. E.g. against an ORM data model (EntityFramework or others) or just an in-memory object.</Description>
     <Authors>Luke Murray</Authors>
     <PackageProjectUrl>https://github.com/lukemurray/EntityGraphQL</PackageProjectUrl>
@@ -24,7 +24,7 @@
     <InternalsVisibleTo Include="EntityGraphQL.Tests" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Parlot" Version="1.6.0" />
+    <PackageReference Include="Parlot" Version="2.5.1" />
     <PackageReference Include="Humanizer.Core" Version="3.0.10" />
   </ItemGroup>
   <!-- Runtime-library dependencies use per-TFM floors: a net8.0 consumer should get 8.x minimums, not be

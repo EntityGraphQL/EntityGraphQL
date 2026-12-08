@@ -1,3 +1,9 @@
+# 6.6.0
+
+## Changes
+
+- Updated `Parlot` to 2.5.1, which parses the filter and sort expression language. No API changes; it allocates slightly less.
+
 # 6.5.0
 
 ## Changes
