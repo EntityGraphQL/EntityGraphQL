@@ -9,6 +9,7 @@
 
 - A request cancelled through its `CancellationToken` (a client disconnecting, say) is no longer logged at Error, whether the resolver was cancelled mid-flight or the token was cancelled before execution. Each abandoned request logged `Error executing field` though nothing had failed. The caller still gets the same GraphQL error, and an `OperationCanceledException` the request did not ask for (an `HttpClient` timeout) is still logged.
 - A mutation or subscription added from a delegate (`schema.Mutation().Add("name", (...) => ...)`) is called on the delegate's own target, so a lambda that uses a captured variable sees it and a method on a static class can be added. A new instance of the delegate's declaring type was created for each call, so captured variables were null (a `NullReferenceException`), and a static class failed to be created.
+- A field returning a list of a nullable value type (`List<double?>`, `int?[]`, `IEnumerable<Guid?>`) is a list of its scalar with nullable items (`[Float]`). Building the schema failed with ``No schema type found for dotnet type 'Nullable`1'``. An array of a nullable value type, or of a nullable reference type (`string?[]`), also has nullable items in the schema: they were non-null (`[Int!]`) and only generic collections read their item's nullability.
 
 # 6.5.0
 
@@ -38,7 +39,6 @@
 
 ## Fixes
 
-- A field returning a list of a nullable value type (`List<double?>`, `int?[]`, `IEnumerable<Guid?>`) is a list of its scalar with nullable items (`[Float]`). Building the schema failed with ``No schema type found for dotnet type 'Nullable`1'``. An array of a nullable value type, or of a nullable reference type (`string?[]`), also has nullable items in the schema: they were non-null (`[Int!]`) and only generic collections read their item's nullability.
 
 # 6.4.3
 
