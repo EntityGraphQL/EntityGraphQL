@@ -19,6 +19,12 @@ public abstract class DirectiveProcessor<TArguments> : IDirectiveProcessor
     public abstract string Description { get; }
     public abstract List<ExecutableDirectiveLocation> Location { get; }
 
+    /// <inheritdoc />
+    public virtual bool IsRepeatable => false;
+
+    /// <inheritdoc />
+    public virtual string? DeprecationReason => null;
+
     private IDictionary<string, ArgType>? arguments;
 
     public virtual IGraphQLNode? VisitNode(ExecutableDirectiveLocation location, IGraphQLNode? node, object? arguments)

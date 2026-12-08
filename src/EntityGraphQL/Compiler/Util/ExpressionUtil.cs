@@ -646,9 +646,6 @@ public static partial class ExpressionUtil
         bool finalExecution
     )
     {
-        if (fieldExpressions.Count == 0)
-            return (baseExp, null);
-
         var types = LinqRuntimeTypeBuilder.For(field.Schema);
         // fallback to parent return type for mutations
         var gqlType = field.Field?.ReturnType.SchemaType.GqlType ?? field.ParentNode?.Field?.ReturnType.SchemaType.GqlType;
@@ -712,9 +709,8 @@ public static partial class ExpressionUtil
         else
         {
             var memberExpressions = fieldExpressions.ToDictionary(i => i.Key.Name, i => i.Value.Expression);
-            var memberInit = CreateNewExpression(types, field.Name, memberExpressions, out Type dynamicType);
-            if (memberInit == null || dynamicType == null) // nothing to select
-                return (baseExp, null);
+            // nothing selected ({}) is an object with no fields
+            var memberInit = CreateNewExpression(types, field.Name, memberExpressions, out Type dynamicType) ?? CreateEmptyObjectExpression(types, field.Name, out dynamicType);
             var selector = Expression.Lambda(memberInit, currentContextParam);
             var isQueryable = baseExp.Type.IsGenericTypeQueryable();
 
@@ -750,6 +746,19 @@ public static partial class ExpressionUtil
         var newExp = Expression.New(constructor);
         var mi = Expression.MemberInit(newExp, bindings);
         return mi;
+    }
+
+    /// <summary>
+    /// new {} of a type with no fields - the result of an empty selection set, which the GraphQL spec allows since
+    /// September 2026
+    /// </summary>
+    internal static MemberInitExpression CreateEmptyObjectExpression(ISchemaProvider schema, string fieldDescription, out Type dynamicType) =>
+        CreateEmptyObjectExpression(LinqRuntimeTypeBuilder.For(schema), fieldDescription, out dynamicType);
+
+    private static MemberInitExpression CreateEmptyObjectExpression(LinqRuntimeTypeBuilder types, string fieldDescription, out Type dynamicType)
+    {
+        dynamicType = types.GetDynamicType(new Dictionary<string, Type>(), fieldDescription);
+        return Expression.MemberInit(Expression.New(dynamicType));
     }
 
     [Obsolete("Pass the schema, whose types the new one is built with: CreateNewExpression(schema, fieldDescription, fieldExpressionsByName, out dynamicType, parentType)")]

@@ -183,14 +183,24 @@ public class GraphQLObjectProjectionField : BaseGraphQLQueryField
         }
         var selectionFields = GetSelectionFields(compileContext, serviceProvider, fragments, docParam, docVariables, withoutServiceFields, selectionContext, schemaContext, contextChanged, replacer);
         if (selectionFields == null || selectionFields.Count == 0)
-            return null;
+        {
+            // nothing to select on this pass as everything selected is a service field - the services pass selects it
+            if ((withoutServiceFields && HasServicesAtOrBelow(fragments)) || Field?.ReturnType.SchemaType.RequiresSelection != true)
+                return null;
+            // an empty selection set - {} or every field skipped - is an object with no fields
+            selectionFields ??= [];
+        }
 
         if (HasServices)
             AddServicesAndFieldSelection(compileContext, fragments, docParam, docVariables);
 
         // build a new {...} - returning a single object {}
         (nextFieldContext, selectionFields, _) = ProcessExtensionsSelection(nextFieldContext, selectionFields, null, argumentParam, contextChanged, replacer);
-        var newExp = ExpressionUtil.CreateNewExpressionWithInterfaceOrUnionCheck(Schema, Name, nextFieldContext, Field!.ReturnType, selectionFields, out Type anonType)!;
+        Type anonType;
+        var newExp =
+            selectionFields.Count == 0
+                ? ExpressionUtil.CreateEmptyObjectExpression(Schema, Name, out anonType)
+                : ExpressionUtil.CreateNewExpressionWithInterfaceOrUnionCheck(Schema, Name, nextFieldContext, Field!.ReturnType, selectionFields, out anonType)!;
 
         if (needsServiceWrap || Field?.IsAsync == true)
         {

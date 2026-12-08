@@ -44,6 +44,7 @@ namespace EntityGraphQL.Schema.Directives
                 TypeSystemDirectiveLocation.ArgumentDefinition,
                 TypeSystemDirectiveLocation.InputFieldDefinition,
                 TypeSystemDirectiveLocation.EnumValue,
+                TypeSystemDirectiveLocation.DirectiveDefinition,
             };
 
         public void ProcessField(Models.Field field)
@@ -66,7 +67,7 @@ namespace EntityGraphQL.Schema.Directives
 
         public string ToGraphQLSchemaString()
         {
-            return $"@deprecated(reason: \"{Reason}\")";
+            return $"@deprecated(reason: \"{SchemaGenerator.EscapeStringValue(Reason)}\")";
         }
     }
 }

@@ -5,9 +5,20 @@
 - Added a .NET 11 target (`net11.0`) to `EntityGraphQL` and `EntityGraphQL.AspNet`.
 - On .NET 11 a `double` value converted to `decimal` - e.g. a `Float` variable for a `decimal` argument - is rounded to 15 significant digits as on earlier .NET versions (`1.2` -> `1.2m`). .NET 11's own conversion keeps the binary value's full precision (`1.1999999999999999555910790150`), so without this the argument got that value. A filter comparing a `double` field with a `decimal` field (`amount == estimate`) is still a plain cast, so EF translates it to SQL; evaluated in memory on .NET 11 it follows the runtime's conversion.
 - On .NET 11 a filter date of `T24:00:00` (e.g. `"2023-01-15T24:00:00"`) is midnight of the next day. Filter dates are parsed by `DateTime.Parse`, which accepts the ISO 8601 end-of-day time since .NET 11; earlier versions reject it.
+- Support for the September 2026 GraphQL spec:
+  - An empty selection set is allowed - `{ people { id manager {} } }` returns `manager: {}`, an object with no fields (or `null`).
+  - A directive can be deprecated: override `DeprecationReason` on your `IDirectiveProcessor`. Introspection hides it unless `__schema { directives(includeDeprecated: true) }`, and `__Directive` has `isDeprecated` and `deprecationReason`. The SDL marks it `@deprecated`, and `@deprecated` accepts the `DIRECTIVE_DEFINITION` location.
+  - `schema.Validate()` throws when an input type can never be given a value: a `@oneOf` input type whose every field leads back to it, or input types that require each other through non-null fields (`input A { b: B! }`, `input B { a: A! }`).
+- `__TypeKind` and `__DirectiveLocation` are enum types in introspection, and `__Type.kind` and `__Directive.locations` are typed with them (`__TypeKind!`, `[__DirectiveLocation!]!`) as the spec defines. The values are unchanged.
+- `DirectiveProcessor<TArguments>` has a virtual `IsRepeatable` to override, as `IDirectiveProcessor` does.
+- The SDL marks a repeatable directive `repeatable`, and a deprecated directive argument `@deprecated`. Introspection reports a deprecated directive argument as deprecated (`__Directive.args(includeDeprecated:)` already filtered on it, but it was never set).
 
 ## Fixes
 
+- A selection whose fields are all skipped (`{ people { id @skip(if: true) } }`) returned each whole object - every property of the dotnet object, for the serializer to write. It now returns objects with no fields (`[{}]`), as the spec says.
+- A selection set on a leaf field (`{ people { id {} } }`) is an error: `Field 'id' of type 'Int' is a leaf field and can not have a selection set`. It was ignored.
+- A deprecation reason containing `"`, `\` or a line break is escaped in the SDL (`@deprecated(reason: "Use \"x\"")`). It was written as-is, so the SDL did not parse.
+- A lone surrogate escape in a string (`"\uD83D"`, or `"\uDE00"`) is a parse error, as the spec requires. A surrogate pair (`"\uD83D\uDE00"`) is still one character.
 - An extension method that takes the field context and a service (`user.Extra(service.Current())`) failed with `unbound variable` when it was selected beside a `ResolveBulk` field under a service-resolved object or list (an `OffsetPage` from `Resolve`/`ResolveAsync`). The whole call was extracted as one context read, so the service parameter was left in the two-pass projection. The context argument is extracted on its own and the service is injected. A service used inside a predicate (`user.Tags.Count(t => t.Length == srv.Current())`) is injected the same way.
 - A context read extracted from a service field that uses the field's arguments (`(user, args, srv) => srv.Score(user.Tags.Take(args.n))`) is now bound to each selection's own argument values, so aliases like `a: extra(n: 1) b: extra(n: 2)` return their own results.
 - An error from a resolver that throws while the query executes now includes the field's `path` (e.g. `["b"]` for `{ b: boom }`), as other field errors already did. It was `null`, so a client could only tell which field failed from the message.

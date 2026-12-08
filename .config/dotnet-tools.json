@@ -4,7 +4,7 @@
   "tools": {
     "csharpier": {
       "version": "1.0.0",
-      "commands": ["dotnet-csharpier"]
+      "commands": ["csharpier"]
     }
   }
 }

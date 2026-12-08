@@ -269,16 +269,6 @@ public static class GraphQLParser
             var field = ParseSelection(parseContext, node, ref reader);
             node.AddField(field);
             reader.SkipIgnored();
-
-            if (field.Field?.ReturnType.SchemaType.RequiresSelection == true)
-            {
-                if (
-                    (field is GraphQLMutationField mutField && mutField.ResultSelection == null)
-                    || (field is GraphQLSubscriptionField subField && subField.ResultSelection == null)
-                    || (field is not GraphQLMutationField && field is not GraphQLSubscriptionField && field.QueryFields.Count == 0)
-                )
-                    throw new EntityGraphQLException($"Field '{field.Name}' requires a selection set defining the fields you would like to select.");
-            }
         }
 
         reader.Expect('}', parseContext, "Expected '}' to close selection set.");
@@ -361,7 +351,22 @@ public static class GraphQLParser
         var directives = ParseDirectives(parseContext, ref reader, ExecutableDirectiveLocation.Field, node);
         var field = CreateField(parseContext, fieldName, alias, arguments, directives, node);
 
-        if (reader.TryPeek('{'))
+        // the selection set must be present on an object/list field and absent on a leaf (scalar/enum) field. It may
+        // be empty ({}) since the September 2026 spec
+        var requiresSelection = field.Field?.ReturnType.SchemaType.RequiresSelection;
+        if (!reader.TryPeek('{'))
+        {
+            if (requiresSelection == true)
+                throw new EntityGraphQLException($"Field '{field.Name}' requires a selection set defining the fields you would like to select.");
+        }
+        else if (requiresSelection == false)
+        {
+            throw new EntityGraphQLException(
+                GraphQLErrorCategory.DocumentError,
+                $"Field '{field.Name}' of type '{field.Field!.ReturnType.SchemaType.Name}' is a leaf field and can not have a selection set."
+            );
+        }
+        else
         {
             // For subscription/mutation fields, we need to create and populate the ResultSelection
             if (field is GraphQLSubscriptionField subscriptionField)
@@ -746,6 +751,24 @@ public static class GraphQLParser
         };
     }
 
+    private static int ReadFixedUnicodeEscape(GraphQLParseContext parseContext, ref SpanReader reader)
+    {
+        if (reader.Remaining < 4)
+            throw CreateParseException(parseContext, "Incomplete unicode escape sequence.", reader.Position);
+
+        var value = 0;
+        for (var i = 0; i < 4; i++)
+        {
+            var ch = reader.Peek();
+            reader.Advance();
+            if (!IsHexDigit(ch))
+                throw CreateParseException(parseContext, "Invalid unicode escape sequence.", reader.Position);
+
+            value = (value << 4) + HexValue(ch);
+        }
+        return value;
+    }
+
     private static string ParseUnicodeEscape(GraphQLParseContext parseContext, ref SpanReader reader)
     {
         // Check for variable-width unicode escape \u{...} (GraphQL Sept 2025 spec)
@@ -791,27 +814,27 @@ public static class GraphQLParser
         }
 
         // Fixed-width 4-digit unicode escape \uXXXX (original format)
-        if (reader.Remaining < 4)
-            throw CreateParseException(parseContext, "Incomplete unicode escape sequence.", reader.Position);
+        var fixedValue = ReadFixedUnicodeEscape(parseContext, ref reader);
 
-        var fixedValue = 0;
-        for (var i = 0; i < 4; i++)
+        // A surrogate is only valid as a pair - a leading surrogate escape immediately followed by a trailing one,
+        // e.g. \uD83D\uDCA9 (GraphQL Sept 2025 spec). Either half alone is not a Unicode scalar value
+        if (fixedValue >= 0xDC00 && fixedValue <= 0xDFFF)
+            throw CreateParseException(parseContext, "Invalid unicode escape sequence: a trailing surrogate must follow a leading surrogate.", reader.Position);
+        if (fixedValue >= 0xD800 && fixedValue <= 0xDBFF)
         {
-            var ch = reader.Peek();
-            reader.Advance();
-            if (!IsHexDigit(ch))
-                throw CreateParseException(parseContext, "Invalid unicode escape sequence.", reader.Position);
-
-            fixedValue = (fixedValue << 4) + HexValue(ch);
-        }
-
-        // For 4-digit escapes, allow surrogates as they may be part of a surrogate pair
-        // The spec allows legacy surrogate pair format: \uD83D\uDCA9
-        // If it's a surrogate, return it as a char (will be combined with pair in string)
-        if (fixedValue >= 0xD800 && fixedValue <= 0xDFFF)
-        {
-            // Return the surrogate as-is, it will be paired up in the string
-            return ((char)fixedValue).ToString();
+            if (!reader.Matches("\\u"))
+                throw CreateParseException(parseContext, "Invalid unicode escape sequence: a leading surrogate must be followed by a trailing surrogate.", reader.Position);
+            reader.Advance(2);
+            if (!reader.End && reader.Peek() == '{')
+                throw CreateParseException(
+                    parseContext,
+                    "Invalid unicode escape sequence: a surrogate pair must be two fixed-width escapes, e.g. \\uD83D\\uDE00. Use \\u{1F600} for the code point instead.",
+                    reader.Position
+                );
+            var trailing = ReadFixedUnicodeEscape(parseContext, ref reader);
+            if (trailing < 0xDC00 || trailing > 0xDFFF)
+                throw CreateParseException(parseContext, "Invalid unicode escape sequence: a leading surrogate must be followed by a trailing surrogate.", reader.Position);
+            return new string([(char)fixedValue, (char)trailing]);
         }
 
         // Valid standalone code point
