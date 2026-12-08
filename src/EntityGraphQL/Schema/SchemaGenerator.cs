@@ -24,6 +24,11 @@ public class SchemaGenerator
         return input.Replace("\\", "\\\\").Replace("\"", "\\\"");
     }
 
+    /// <summary>
+    /// Escapes text for a "..." string value, which - unlike a """ block string - can not hold a line break
+    /// </summary>
+    internal static string EscapeStringValue(string? input) => EscapeString(input).Replace("\n", "\\n").Replace("\r", "\\r").Replace("\t", "\\t");
+
     /// <param name="requestContext">When supplied only the types and fields this user may access are output, using the same
     /// rules as introspection (see <see cref="SchemaVisibility"/>). Null outputs everything</param>
     internal static string Make(ISchemaProvider schema, bool includeDescriptions = true, QueryRequestContext? requestContext = null)
@@ -263,7 +268,7 @@ public class SchemaGenerator
         return string.IsNullOrEmpty(allArgs) ? string.Empty : $"({allArgs})";
     }
 
-    private static string Deprecated(string? reason) => string.IsNullOrEmpty(reason) ? " @deprecated" : $" @deprecated(reason: \"{reason}\")";
+    private static string Deprecated(string? reason) => string.IsNullOrEmpty(reason) ? " @deprecated" : $" @deprecated(reason: \"{EscapeStringValue(reason)}\")";
 
     private static string OutputSchemaType(ISchemaProvider schema, ISchemaType schemaType, bool includeDescriptions, SchemaVisibility visibility)
     {

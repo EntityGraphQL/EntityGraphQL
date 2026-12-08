@@ -825,6 +825,12 @@ public static class GraphQLParser
             if (!reader.Matches("\\u"))
                 throw CreateParseException(parseContext, "Invalid unicode escape sequence: a leading surrogate must be followed by a trailing surrogate.", reader.Position);
             reader.Advance(2);
+            if (!reader.End && reader.Peek() == '{')
+                throw CreateParseException(
+                    parseContext,
+                    "Invalid unicode escape sequence: a surrogate pair must be two fixed-width escapes, e.g. \\uD83D\\uDE00. Use \\u{1F600} for the code point instead.",
+                    reader.Position
+                );
             var trailing = ReadFixedUnicodeEscape(parseContext, ref reader);
             if (trailing < 0xDC00 || trailing > 0xDFFF)
                 throw CreateParseException(parseContext, "Invalid unicode escape sequence: a leading surrogate must be followed by a trailing surrogate.", reader.Position);

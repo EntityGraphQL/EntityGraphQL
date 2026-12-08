@@ -10,12 +10,14 @@
   - A directive can be deprecated: override `DeprecationReason` on your `IDirectiveProcessor`. Introspection hides it unless `__schema { directives(includeDeprecated: true) }`, and `__Directive` has `isDeprecated` and `deprecationReason`. The SDL marks it `@deprecated`, and `@deprecated` accepts the `DIRECTIVE_DEFINITION` location.
   - `schema.Validate()` throws when an input type can never be given a value: a `@oneOf` input type whose every field leads back to it, or input types that require each other through non-null fields (`input A { b: B! }`, `input B { a: A! }`).
 - `__TypeKind` and `__DirectiveLocation` are enum types in introspection, and `__Type.kind` and `__Directive.locations` are typed with them (`__TypeKind!`, `[__DirectiveLocation!]!`) as the spec defines. The values are unchanged.
+- `DirectiveProcessor<TArguments>` has a virtual `IsRepeatable` to override, as `IDirectiveProcessor` does.
 - The SDL marks a repeatable directive `repeatable`, and a deprecated directive argument `@deprecated`. Introspection reports a deprecated directive argument as deprecated (`__Directive.args(includeDeprecated:)` already filtered on it, but it was never set).
 
 ## Fixes
 
 - A selection whose fields are all skipped (`{ people { id @skip(if: true) } }`) returned each whole object - every property of the dotnet object, for the serializer to write. It now returns objects with no fields (`[{}]`), as the spec says.
 - A selection set on a leaf field (`{ people { id {} } }`) is an error: `Field 'id' of type 'Int' is a leaf field and can not have a selection set`. It was ignored.
+- A deprecation reason containing `"`, `\` or a line break is escaped in the SDL (`@deprecated(reason: "Use \"x\"")`). It was written as-is, so the SDL did not parse.
 - A lone surrogate escape in a string (`"\uD83D"`, or `"\uDE00"`) is a parse error, as the spec requires. A surrogate pair (`"\uD83D\uDE00"`) is still one character.
 - An extension method that takes the field context and a service (`user.Extra(service.Current())`) failed with `unbound variable` when it was selected beside a `ResolveBulk` field under a service-resolved object or list (an `OffsetPage` from `Resolve`/`ResolveAsync`). The whole call was extracted as one context read, so the service parameter was left in the two-pass projection. The context argument is extracted on its own and the service is injected. A service used inside a predicate (`user.Tags.Count(t => t.Length == srv.Current())`) is injected the same way.
 - A context read extracted from a service field that uses the field's arguments (`(user, args, srv) => srv.Score(user.Tags.Take(args.n))`) is now bound to each selection's own argument values, so aliases like `a: extra(n: 1) b: extra(n: 2)` return their own results.

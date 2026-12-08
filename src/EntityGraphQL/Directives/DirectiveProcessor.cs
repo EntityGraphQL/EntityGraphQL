@@ -20,6 +20,9 @@ public abstract class DirectiveProcessor<TArguments> : IDirectiveProcessor
     public abstract List<ExecutableDirectiveLocation> Location { get; }
 
     /// <inheritdoc />
+    public virtual bool IsRepeatable => false;
+
+    /// <inheritdoc />
     public virtual string? DeprecationReason => null;
 
     private IDictionary<string, ArgType>? arguments;

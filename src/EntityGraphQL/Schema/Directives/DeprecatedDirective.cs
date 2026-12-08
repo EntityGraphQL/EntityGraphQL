@@ -67,7 +67,7 @@ namespace EntityGraphQL.Schema.Directives
 
         public string ToGraphQLSchemaString()
         {
-            return $"@deprecated(reason: \"{Reason}\")";
+            return $"@deprecated(reason: \"{SchemaGenerator.EscapeStringValue(Reason)}\")";
         }
     }
 }

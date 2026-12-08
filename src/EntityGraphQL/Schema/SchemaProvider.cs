@@ -1331,6 +1331,8 @@ public class SchemaProvider<TContextType> : ISchemaProvider, IDisposable
 
     public void Validate()
     {
+        // input types known to accept a finite value - so the cycle check visits each one once
+        var fillableInputTypes = new HashSet<ISchemaType>();
         // Check all return types to make sure they are in the schema
         foreach (var schemaType in schemaTypes.Values)
         {
@@ -1367,7 +1369,7 @@ public class SchemaProvider<TContextType> : ISchemaProvider, IDisposable
                 }
             }
 
-            if (schemaType.IsInput && InputObjectHasUnbreakableCycle(schemaType, []))
+            if (schemaType.IsInput && InputObjectHasUnbreakableCycle(schemaType, [], fillableInputTypes))
                 throw new EntityGraphQLSchemaException(
                     $"Input type '{schemaType.Name}' can never be given a value: each way to provide one requires another value of a type in the same cycle. Make a field in the cycle nullable or a list."
                 );
@@ -1375,20 +1377,26 @@ public class SchemaProvider<TContextType> : ISchemaProvider, IDisposable
     }
 
     // An input object no finite value can be given (GraphQL spec, September 2026). A plain input object needs a value
-    // for each of its non-null fields; a OneOf input object needs one of its fields
-    private static bool InputObjectHasUnbreakableCycle(ISchemaType inputObject, HashSet<ISchemaType> visited)
+    // for each of its non-null fields; a OneOf input object needs one of its fields. A type found fillable while
+    // assuming those on the path are not is fillable regardless, so that result is cached in fillable
+    private static bool InputObjectHasUnbreakableCycle(ISchemaType inputObject, HashSet<ISchemaType> visited, HashSet<ISchemaType> fillable)
     {
+        if (fillable.Contains(inputObject))
+            return false;
         if (visited.Contains(inputObject))
             return true;
         var nextVisited = new HashSet<ISchemaType>(visited) { inputObject };
         var fields = inputObject.GetFields().Where(f => !f.Name.StartsWith("__", StringComparison.Ordinal));
-        if (inputObject.Directives.Any(d => d is OneOfDirective))
-            return fields.All(f => InputFieldTypeHasUnbreakableCycle(f.ReturnType, nextVisited));
-        return fields.Any(f => f.ReturnType.TypeNotNullable && InputFieldTypeHasUnbreakableCycle(f.ReturnType, nextVisited));
+        var hasCycle = inputObject.Directives.Any(d => d is OneOfDirective)
+            ? fields.All(f => InputFieldTypeHasUnbreakableCycle(f.ReturnType, nextVisited, fillable))
+            : fields.Any(f => f.ReturnType.TypeNotNullable && InputFieldTypeHasUnbreakableCycle(f.ReturnType, nextVisited, fillable));
+        if (!hasCycle)
+            fillable.Add(inputObject);
+        return hasCycle;
     }
 
-    private static bool InputFieldTypeHasUnbreakableCycle(GqlTypeInfo fieldType, HashSet<ISchemaType> visited) =>
-        !fieldType.IsList && fieldType.SchemaType.IsInput && InputObjectHasUnbreakableCycle(fieldType.SchemaType, visited);
+    private static bool InputFieldTypeHasUnbreakableCycle(GqlTypeInfo fieldType, HashSet<ISchemaType> visited, HashSet<ISchemaType> fillable) =>
+        !fieldType.IsList && fieldType.SchemaType.IsInput && InputObjectHasUnbreakableCycle(fieldType.SchemaType, visited, fillable);
 
     /// <summary>
     /// A document variable is built as the dotnet type of the GraphQL type it declares (see

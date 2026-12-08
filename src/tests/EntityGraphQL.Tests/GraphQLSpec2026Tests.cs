@@ -4,6 +4,8 @@ using System.Linq;
 using EntityGraphQL.Compiler;
 using EntityGraphQL.Schema;
 using EntityGraphQL.Schema.Directives;
+using EntityGraphQL.Schema.FieldExtensions;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace EntityGraphQL.Tests;
@@ -42,6 +44,61 @@ public class GraphQLSpec2026Tests
         var result = Run(query);
         Assert.True(result.Errors == null, Errors(result));
         Assert.Equal(expected, Json(result));
+    }
+
+    [Theory]
+    [InlineData("offset", "{ people {} }", "{\"people\":{}}")]
+    [InlineData("offset", "{ people { items {} } }", "{\"people\":{\"items\":[{}]}}")]
+    [InlineData("connection", "{ people {} }", "{\"people\":{}}")]
+    [InlineData("connection", "{ people { edges { node {} } } }", "{\"people\":{\"edges\":[{\"node\":{}}]}}")]
+    public void EmptySelectionSet_WithPaging(string paging, string query, string expected)
+    {
+        var schema = SchemaBuilder.FromObject<TestDataContext>();
+        var field = schema.Query().ReplaceField("people", c => c.People, "People");
+        if (paging == "offset")
+            field.UseOffsetPaging();
+        else
+            field.UseConnectionPaging();
+        var result = Run(query, schema);
+        Assert.True(result.Errors == null, Errors(result));
+        Assert.Equal(expected, Json(result));
+    }
+
+    [Theory]
+    [InlineData("{ projects { config {} } }", "{\"projects\":[{\"config\":{}}]}")]
+    [InlineData("{ projects { config { type @skip(if: true) } } }", "{\"projects\":[{\"config\":{}}]}")]
+    [InlineData("{ configs {} }", "{\"configs\":[{},{}]}")]
+    [InlineData("{ projects { id config {} owner {} } }", "{\"projects\":[{\"id\":55,\"config\":{},\"owner\":{}}]}")]
+    public void EmptySelectionSet_OnServiceFields(string query, string expected)
+    {
+        var schema = SchemaBuilder.FromObject<TestDataContext>();
+        schema.AddType<ProjectConfig>("ProjectConfig", "Config").AddAllFields();
+        schema.Type<Project>().AddField("config", "Config").Resolve<ServiceFieldTests.ConfigService>((p, srv) => srv.Get(p.Id));
+        schema.Query().AddField("configs", "Configs").Resolve<ServiceFieldTests.ConfigService>((db, srv) => new List<ProjectConfig> { srv.Get(1), srv.Get(2) });
+        var services = new ServiceCollection().AddSingleton(new ServiceFieldTests.ConfigService()).BuildServiceProvider();
+        var context = new TestDataContext().FillWithTestData();
+        context.Projects.First().Owner = context.People.First();
+
+        var result = schema.ExecuteRequestWithContext(new QueryRequest { Query = query }, context, services, null);
+
+        Assert.True(result.Errors == null, Errors(result));
+        Assert.Equal(expected, Json(result));
+    }
+
+    [Theory]
+    [InlineData("{ characters {} }")]
+    [InlineData("{ characters { ... on Human {} } }")]
+    [InlineData("{ characters { ... on Human { name @skip(if: true) } } }")]
+    public void EmptySelectionSet_OnUnion(string query)
+    {
+        var schema = SchemaBuilder.FromObject<StarWarsUnionTest.StarWarsContext>();
+        schema.Type<StarWarsUnionTest.Character>().AddAllPossibleTypes();
+        var context = new StarWarsUnionTest.StarWarsContext { Characters = [new StarWarsUnionTest.Human { Id = 1, Name = "Luke" }, new StarWarsUnionTest.Droid { Id = 2, Name = "R2" }] };
+
+        var result = schema.ExecuteRequestWithContext(new QueryRequest { Query = query }, context, null, null);
+
+        Assert.True(result.Errors == null, Errors(result));
+        Assert.Equal("{\"characters\":[{},{}]}", Json(result));
     }
 
     [Theory]
@@ -112,6 +169,42 @@ public class GraphQLSpec2026Tests
     {
         var sdl = SchemaWithOldDirective().ToGraphQLSchemaString();
         Assert.Contains("directive @old(level: Int, unused: Int @deprecated(reason: \"Not used\")) @deprecated(reason: \"Use @new\") on FIELD", sdl);
+    }
+
+    private class RepeatDirective : Directives.DirectiveProcessor<RepeatDirective.Args>
+    {
+        public override string Name => "repeat";
+        public override string Description => "A repeatable directive";
+        public override List<Directives.ExecutableDirectiveLocation> Location => [Directives.ExecutableDirectiveLocation.Field];
+        public override bool IsRepeatable => true;
+        public override string? DeprecationReason => "Say \"no\" \\ to\nrepeats";
+
+        public class Args
+        {
+            public int? Times { get; set; }
+        }
+    }
+
+    [Fact]
+    public void Sdl_RepeatableDirective_IsAnnotatedAfterDirectives()
+    {
+        var schema = SchemaBuilder.FromObject<TestDataContext>();
+        schema.AddDirective(new RepeatDirective());
+        var sdl = schema.ToGraphQLSchemaString();
+        // DirectiveDefinition: directive @Name ArgumentsDefinition? Directives? repeatable? on DirectiveLocations
+        Assert.Contains("directive @repeat(times: Int) @deprecated(reason: \"Say \\\"no\\\" \\\\ to\\nrepeats\") repeatable on FIELD", sdl);
+
+        var result = Run("{ people @repeat(times: 1) @repeat(times: 2) { id } }", schema);
+        Assert.True(result.Errors == null, Errors(result));
+    }
+
+    [Fact]
+    public void Sdl_DeprecationReason_IsEscaped()
+    {
+        var schema = SchemaBuilder.FromObject<TestDataContext>();
+        schema.Type<Person>().GetField("name", null).Deprecate("Use \"fullName\"\ninstead");
+        var sdl = schema.ToGraphQLSchemaString();
+        Assert.Contains("@deprecated(reason: \"Use \\\"fullName\\\"\\ninstead\")", sdl);
     }
 
     [Fact]
@@ -259,6 +352,7 @@ public class GraphQLSpec2026Tests
     [InlineData("\\uD83Dx", "leading surrogate must be followed")]
     [InlineData("\\uD83D\\u0041", "leading surrogate must be followed")]
     [InlineData("\\uDE00", "trailing surrogate must follow")]
+    [InlineData("\\uD83D\\u{DE00}", "a surrogate pair must be two fixed-width escapes")]
     public void UnicodeEscape_LoneSurrogate_IsError(string literal, string message)
     {
         var result = Echo(literal);
