@@ -2,6 +2,7 @@
 
 ## Changes
 
+- The .NET 11 build (`net11.0`) of `EntityGraphQL` and `EntityGraphQL.AspNet` is compiled with runtime async (`runtime-async=on`), as the .NET 11 libraries are. Async methods have no compiler-generated state machines: async field resolution allocates about 10% less, and live stack traces (profilers, the debugger) show the real call chain. Earlier targets are unchanged.
 - Updated `Parlot` to 2.5.1, which parses the filter and sort expression language. No API changes; it allocates slightly less.
 
 # 6.5.0
