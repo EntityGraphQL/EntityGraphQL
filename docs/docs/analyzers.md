@@ -31,9 +31,9 @@ The bulk resolver does not have to be chained - setting it up on a stored builde
 
 ### EGQL002 - Async field uses a service that is not thread-safe {#egql002}
 
-Severity: **Warning** · Category: Correctness
+Severity: **Info** · Category: Correctness
 
-`ExecutionOptions.MaxQueryConcurrency` defaults to 100, so an async field selected on a list resolves many items **concurrently**. A `DbContext` does not support concurrent use - it throws or corrupts data.
+`ExecutionOptions.MaxQueryConcurrency` defaults to 100, so an async field selected on a list resolves many items **concurrently**. A `DbContext` does not support concurrent use - it throws or corrupts data. It is **Info** so it can not break a build that works today (a schema that only ever resolves the field on single objects is fine) - raise it to `warning` in `.editorconfig` to enforce it.
 
 ```cs
 // reported

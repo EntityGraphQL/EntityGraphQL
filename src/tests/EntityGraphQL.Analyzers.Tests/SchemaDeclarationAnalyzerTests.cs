@@ -177,6 +177,90 @@ public static class Setup
     }
 
     [Fact]
+    public async Task SameFieldAddedTwiceThroughAVariable_Reports()
+    {
+        var source =
+            Preamble
+            + @"
+public static class Setup
+{
+    public static void Build(SchemaProvider<Ctx> schema)
+    {
+        var project = schema.Type<Project>();
+        project.AddField(""slug"", p => p.Name, ""d"");
+        project.AddField(""slug"", p => p.Name.ToLower(), ""d"");
+    }
+}";
+        await AnalyzerHarness.AssertDiagnosticsAsync(source, new SchemaDeclarationAnalyzer(), "EGQL008");
+    }
+
+    [Fact]
+    public async Task SameFieldOnObjectAndInputTypeOfOneDotnetType_Clean()
+    {
+        var source =
+            Preamble
+            + @"
+public static class Setup
+{
+    public static void Build(SchemaProvider<Ctx> schema)
+    {
+        schema.UpdateType<Project>(type => type.AddField(""slug"", p => p.Name, ""d""));
+        var input = schema.AddInputType<Project>(""ProjectInput"");
+        input.AddField(""slug"", p => p.Name, ""d"");
+    }
+}";
+        await AnalyzerHarness.AssertDiagnosticsAsync(source, new SchemaDeclarationAnalyzer());
+    }
+
+    [Fact]
+    public async Task SameFieldOnTwoSchemaTypesOfOneDotnetType_Clean()
+    {
+        var source =
+            Preamble
+            + @"
+public static class Setup
+{
+    public static void Build(SchemaProvider<Ctx> schema)
+    {
+        var author = schema.AddType<Dictionary<string, object>>(""Author"", null);
+        var priority = schema.AddType<Dictionary<string, object>>(""Priority"", null);
+        author.AddField(""id"", a => (int)a[""id""], null);
+        priority.AddField(""id"", p => (int)p[""id""], null);
+    }
+}";
+        await AnalyzerHarness.AssertDiagnosticsAsync(source, new SchemaDeclarationAnalyzer());
+    }
+
+    [Fact]
+    public async Task SameFieldInIfElseBranches_Clean()
+    {
+        var source =
+            Preamble
+            + @"
+public static class Setup
+{
+    public static void Build(SchemaProvider<Ctx> schema, bool lower)
+    {
+        if (lower)
+            schema.Type<Project>().AddField(""slug"", p => p.Name.ToLower(), ""d"");
+        else
+            schema.Type<Project>().AddField(""slug"", p => p.Name, ""d"");
+
+        switch (lower)
+        {
+            case true:
+                schema.Type<Project>().AddField(""title"", p => p.Name.ToLower(), ""d"");
+                break;
+            default:
+                schema.Type<Project>().AddField(""title"", p => p.Name, ""d"");
+                break;
+        }
+    }
+}";
+        await AnalyzerHarness.AssertDiagnosticsAsync(source, new SchemaDeclarationAnalyzer());
+    }
+
+    [Fact]
     public async Task AddThenReplaceField_Clean()
     {
         var source =

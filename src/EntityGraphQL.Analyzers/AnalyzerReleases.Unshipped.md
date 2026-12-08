@@ -6,7 +6,7 @@
 Rule ID | Category | Severity | Notes
 --------|----------|----------|------------------------------------------------------
 EGQL001 | EntityGraphQL.Performance | Info | Service field on an entity type has no bulk resolver
-EGQL002 | EntityGraphQL.Correctness | Warning | Async field uses a service that is not thread-safe
+EGQL002 | EntityGraphQL.Correctness | Info | Async field uses a service that is not thread-safe
 EGQL003 | EntityGraphQL.Correctness | Warning | Field extension requires a collection field
 EGQL004 | EntityGraphQL.Correctness | Warning | Use ResolveAsync for an expression that returns a Task
 EGQL005 | EntityGraphQL.Correctness | Warning | Name is not a valid GraphQL name

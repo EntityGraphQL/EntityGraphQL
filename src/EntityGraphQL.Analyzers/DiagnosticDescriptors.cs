@@ -40,7 +40,7 @@ internal static class DiagnosticDescriptors
         "Async field uses a service that is not thread-safe",
         "Field '{0}' resolves asynchronously using '{1}'. An async field on a list runs concurrently per item and '{1}' does not support concurrent use - pass maxConcurrency: 1 or register a ServiceConcurrencyLimit.",
         Correctness,
-        DiagnosticSeverity.Warning,
+        DiagnosticSeverity.Info,
         isEnabledByDefault: true,
         description: "ExecutionOptions.MaxQueryConcurrency defaults to 100, so an async field selected on a list resolves "
             + "many items concurrently. A DbContext (or any service documented as not thread-safe) will throw or corrupt "

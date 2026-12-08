@@ -99,7 +99,9 @@ public class SchemaDeclarationAnalyzer : DiagnosticAnalyzer
             return;
 
         context.ReportDiagnostic(
+
             Diagnostic.Create(DiagnosticDescriptors.SubscriptionMustReturnObservable, method.Locations.FirstOrDefault(), method.Name, method.ReturnType.ToDisplayString())
+
         );
     }
 
@@ -116,18 +118,20 @@ public class SchemaDeclarationAnalyzer : DiagnosticAnalyzer
                 continue;
 
             context.ReportDiagnostic(
+
                 Diagnostic.Create(DiagnosticDescriptors.OneOfFieldsMustBeNullable, property.Locations.FirstOrDefault(), type.Name, property.Name)
+
             );
         }
     }
 
     /// <summary>
-    /// EGQL008 - the same field name added twice to the same type within one method body. Scoped to a single
-    /// body so unrelated schema-building code (or conditional branches in different methods) is not flagged.
+    /// EGQL008 - the same field name added twice to the same schema type within one block of a method body.
+    /// Scoped to a block so unrelated schema-building code and conditional branches are not flagged.
     /// </summary>
     private static void AnalyzeBlockForDuplicateFields(OperationBlockAnalysisContext context)
     {
-        var seen = new Dictionary<(ITypeSymbol? Owner, string Name), IInvocationOperation>();
+        var seen = new HashSet<(string Owner, string Name)>();
 
         foreach (var block in context.OperationBlocks)
         {
@@ -140,21 +144,54 @@ public class SchemaDeclarationAnalyzer : DiagnosticAnalyzer
                 if (nameArgument?.Value.ConstantValue is not { HasValue: true, Value: string fieldName })
                     continue;
 
-                var owner = invocation.TargetMethod.ContainingType.TypeArguments.FirstOrDefault();
-                var key = (owner, fieldName);
-                if (seen.ContainsKey(key))
-                {
+                // The schema type is identified by what AddField is called on, not by its dotnet type: one dotnet type
+                // can back several schema types (an object type and its input type, or Dictionary-backed types).
+                // Only calls in the same block are compared, so if/else branches are not. Unknown receiver = no report.
+                var owner = ReceiverKey(invocation.Instance);
+                if (owner == null)
+                    continue;
+
+                if (!seen.Add(($"{owner}@{EnclosingBlockStart(invocation)}", fieldName)))
                     context.ReportDiagnostic(Diagnostic.Create(DiagnosticDescriptors.DuplicateFieldName, EntityGraphQLApi.MethodNameLocation(invocation), fieldName));
-                }
-                else
-                {
-                    seen[key] = invocation;
-                }
             }
         }
     }
 
+    /// <summary>
+    /// A key for the schema type an AddField call is made on: a local, parameter, field or property, or a call
+    /// with only constant arguments on such a receiver (<c>schema.Type&lt;T&gt;()</c>, <c>schema.Query()</c>,
+    /// <c>schema.Type("Name")</c>). Null when it can't be known statically.
+    /// </summary>
+    private static string? ReceiverKey(IOperation? receiver)
+    {
+        while (receiver is IConversionOperation conversion)
+            receiver = conversion.Operand;
+
+        return receiver switch
+        {
+            ILocalReferenceOperation local => SymbolKey(local.Local),
+            IParameterReferenceOperation parameter => SymbolKey(parameter.Parameter),
+            IFieldReferenceOperation field => SymbolKey(field.Field),
+            IPropertyReferenceOperation property => SymbolKey(property.Property),
+            IInvocationOperation call when call.Arguments.All(a => a.Value.ConstantValue.HasValue) && ReceiverKey(call.Instance) is { } inner =>
+                $"{inner}.{call.TargetMethod.ToDisplayString()}({string.Join(",", call.Arguments.Select(a => a.Value.ConstantValue.Value))})",
+            _ => null,
+        };
+    }
+
+    private static string SymbolKey(ISymbol symbol) => $"{symbol.Name}#{symbol.Locations.FirstOrDefault()?.SourceSpan.Start}";
+
+    /// <summary>Start of the enclosing block, or of the if/else branch or switch case (which needn't be a block).</summary>
+    private static int EnclosingBlockStart(IOperation operation)
+    {
+        var scope = operation.Parent;
+        while (scope != null && scope is not IBlockOperation && scope.Parent is not IConditionalOperation && scope is not ISwitchCaseOperation)
+            scope = scope.Parent;
+        return scope?.Syntax.SpanStart ?? -1;
+    }
+
     private static bool HasAttribute(ISymbol symbol, string metadataName) =>
+
         symbol.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == metadataName);
 
     private static bool IsObservable(ITypeSymbol type) =>
