@@ -32,7 +32,7 @@ public class EntityGraphQLEndpointRouteExtensionsTests : IClassFixture<WebApplic
     {
         var graphqlRequest = new { query = "{ hello }" };
         var requestBody = new StringContent(System.Text.Json.JsonSerializer.Serialize(graphqlRequest), Encoding.UTF8, "application/json");
-        var response = await client.PostAsync("/graphql", requestBody);
+        var response = await client.PostAsync("/graphql", requestBody, TestContext.Current.CancellationToken);
 
         // will default to JSON
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -45,7 +45,7 @@ public class EntityGraphQLEndpointRouteExtensionsTests : IClassFixture<WebApplic
         var requestBody = new StringContent(System.Text.Json.JsonSerializer.Serialize(graphqlRequest), Encoding.UTF8, "application/json");
         var request = new HttpRequestMessage(HttpMethod.Post, "/graphql") { Content = requestBody };
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-        var response = await client.SendAsync(request);
+        var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(response.Content.Headers.ContentType?.MediaType == "application/json", "Content-Type is not application/json.");
@@ -60,7 +60,7 @@ public class EntityGraphQLEndpointRouteExtensionsTests : IClassFixture<WebApplic
         var requestBody = new StringContent(System.Text.Json.JsonSerializer.Serialize(graphqlRequest), Encoding.UTF8, "application/json");
         var request = new HttpRequestMessage(HttpMethod.Post, "/graphql") { Content = requestBody };
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/graphql-response+json"));
-        var response = await client.SendAsync(request);
+        var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(response.Content.Headers.ContentType?.MediaType == "application/graphql-response+json", "Content-Type is not application/graphql-response+json.");
@@ -75,7 +75,7 @@ public class EntityGraphQLEndpointRouteExtensionsTests : IClassFixture<WebApplic
         var requestBody = new StringContent(System.Text.Json.JsonSerializer.Serialize(graphqlRequest), Encoding.UTF8, "application/json");
         var request = new HttpRequestMessage(HttpMethod.Post, "/graphql") { Content = requestBody };
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("something/else"));
-        var response = await client.SendAsync(request);
+        var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.NotAcceptable, response.StatusCode);
     }
@@ -87,7 +87,7 @@ public class EntityGraphQLEndpointRouteExtensionsTests : IClassFixture<WebApplic
         var requestBody = new StringContent(System.Text.Json.JsonSerializer.Serialize(graphqlRequest), Encoding.UTF8, "application/json");
         var request = new HttpRequestMessage(HttpMethod.Post, "/graphql") { Content = requestBody };
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/graphql-response+json"));
-        var response = await client.SendAsync(request);
+        var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
         // per the GraphQL over HTTP spec, with application/graphql-response+json a response with no
         // data entry (a request error) uses a 4xx status code
@@ -96,7 +96,7 @@ public class EntityGraphQLEndpointRouteExtensionsTests : IClassFixture<WebApplic
             response.Content.Headers.ContentType?.MediaType == "application/graphql-response+json" || response.Content.Headers.ContentType?.MediaType == "application/json",
             "Content-Type is not application/graphql-response+json or application/json."
         );
-        var responseString = await response.Content.ReadAsStringAsync();
+        var responseString = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         var json = JsonNode.Parse(responseString);
 
         Assert.NotNull(json);
@@ -113,7 +113,7 @@ public class EntityGraphQLEndpointRouteExtensionsTests : IClassFixture<WebApplic
         requestBody.Headers.ContentType = null;
         var request = new HttpRequestMessage(HttpMethod.Post, "/graphql") { Content = requestBody };
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/graphql-response+json"));
-        var response = await client.SendAsync(request);
+        var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.UnsupportedMediaType, response.StatusCode);
     }
@@ -124,7 +124,7 @@ public class EntityGraphQLEndpointRouteExtensionsTests : IClassFixture<WebApplic
         var requestBody = new StringContent(@"{ query: not valid json }", Encoding.UTF8, "application/json");
         var request = new HttpRequestMessage(HttpMethod.Post, "/graphql") { Content = requestBody };
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/graphql-response+json"));
-        var response = await client.SendAsync(request);
+        var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -135,7 +135,7 @@ public class EntityGraphQLEndpointRouteExtensionsTests : IClassFixture<WebApplic
         var requestBody = new StringContent(@"", Encoding.UTF8, "application/json");
         var request = new HttpRequestMessage(HttpMethod.Post, "/graphql") { Content = requestBody };
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/graphql-response+json"));
-        var response = await client.SendAsync(request);
+        var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -146,7 +146,7 @@ public class EntityGraphQLEndpointRouteExtensionsTests : IClassFixture<WebApplic
         var requestBody = new StringContent(@"{""qeury"": ""{ hello }""}", Encoding.UTF8, "application/json");
         var request = new HttpRequestMessage(HttpMethod.Post, "/graphql") { Content = requestBody };
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/graphql-response+json"));
-        var response = await client.SendAsync(request);
+        var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -158,12 +158,12 @@ public class EntityGraphQLEndpointRouteExtensionsTests : IClassFixture<WebApplic
         var requestBody = new StringContent(System.Text.Json.JsonSerializer.Serialize(graphqlRequest), Encoding.UTF8, "application/json");
         var request = new HttpRequestMessage(HttpMethod.Post, "/graphql") { Content = requestBody };
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/graphql-response+json"));
-        var response = await client.SendAsync(request);
+        var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
         // document parse failure -> no data entry -> 400 for application/graphql-response+json
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
 
-        var responseString = await response.Content.ReadAsStringAsync();
+        var responseString = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         var json = JsonNode.Parse(responseString);
 
         Assert.NotNull(json);
@@ -179,12 +179,12 @@ public class EntityGraphQLEndpointRouteExtensionsTests : IClassFixture<WebApplic
         var requestBody = new StringContent(System.Text.Json.JsonSerializer.Serialize(graphqlRequest), Encoding.UTF8, "application/json");
         var request = new HttpRequestMessage(HttpMethod.Post, "/graphql") { Content = requestBody };
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/graphql-response+json"));
-        var response = await client.SendAsync(request);
+        var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
         // data entry present (null) with errors -> partial success -> 294 per the GraphQL over HTTP spec
         Assert.Equal(294, (int)response.StatusCode);
 
-        var responseString = await response.Content.ReadAsStringAsync();
+        var responseString = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         var json = JsonNode.Parse(responseString);
 
         Assert.NotNull(json);
@@ -201,7 +201,7 @@ public class EntityGraphQLEndpointRouteExtensionsTests : IClassFixture<WebApplic
         var requestBody = new StringContent(System.Text.Json.JsonSerializer.Serialize(graphqlRequest), Encoding.UTF8, "application/json");
         var request = new HttpRequestMessage(HttpMethod.Post, "/graphql") { Content = requestBody };
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("*/*"));
-        var response = await client.SendAsync(request);
+        var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(response.Content.Headers.ContentType?.MediaType == "application/graphql-response+json", "Content-Type is not application/graphql-response+json.");
@@ -216,7 +216,7 @@ public class EntityGraphQLEndpointRouteExtensionsTests : IClassFixture<WebApplic
         var requestBody = new StringContent(System.Text.Json.JsonSerializer.Serialize(graphqlRequest), Encoding.UTF8, "application/json");
         var request = new HttpRequestMessage(HttpMethod.Post, "/graphql") { Content = requestBody };
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/*"));
-        var response = await client.SendAsync(request);
+        var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(response.Content.Headers.ContentType?.MediaType == "application/graphql-response+json", "Content-Type is not application/graphql-response+json.");
@@ -233,7 +233,7 @@ public class EntityGraphQLEndpointRouteExtensionsTests : IClassFixture<WebApplic
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/graphql-response+json"));
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
-        var response = await client.SendAsync(request);
+        var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(response.Content.Headers.ContentType?.MediaType == "application/graphql-response+json", "Content-Type is not application/graphql-response+json.");
@@ -250,7 +250,7 @@ public class EntityGraphQLEndpointRouteExtensionsTests : IClassFixture<WebApplic
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/graphql-response+json"));
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
-        var response = await client.SendAsync(request);
+        var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(response.Content.Headers.ContentType?.MediaType == "application/json", "Content-Type is not application/json.");
@@ -265,7 +265,7 @@ public class EntityGraphQLEndpointRouteExtensionsTests : IClassFixture<WebApplic
         var requestBody = new StringContent(System.Text.Json.JsonSerializer.Serialize(graphqlRequest), Encoding.UTF8, "application/json");
         var request = new HttpRequestMessage(HttpMethod.Post, "/graphql") { Content = requestBody };
         request.Headers.Add("Accept", "application/graphql-response+json, application/json, text/event-stream");
-        var response = await client.SendAsync(request);
+        var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(response.Content.Headers.ContentType?.MediaType == "application/graphql-response+json", "Content-Type is not application/graphql-response+json.");
@@ -280,7 +280,7 @@ public class EntityGraphQLEndpointRouteExtensionsTests : IClassFixture<WebApplic
         var requestBody = new StringContent(System.Text.Json.JsonSerializer.Serialize(graphqlRequest), Encoding.UTF8, "application/json");
         var request = new HttpRequestMessage(HttpMethod.Post, "/graphql") { Content = requestBody };
         request.Headers.Add("Accept", "application/json, application/graphql-response+json, text/event-stream");
-        var response = await client.SendAsync(request);
+        var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(response.Content.Headers.ContentType?.MediaType == "application/json", "Content-Type is not application/json.");
@@ -295,7 +295,7 @@ public class EntityGraphQLEndpointRouteExtensionsTests : IClassFixture<WebApplic
         var requestBody = new StringContent(System.Text.Json.JsonSerializer.Serialize(graphqlRequest), Encoding.UTF8, "application/json");
         var request = new HttpRequestMessage(HttpMethod.Post, "/graphql") { Content = requestBody };
         request.Headers.Add("Accept", "text/event-stream, application/json, application/graphql-response+json, ");
-        var response = await client.SendAsync(request);
+        var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(response.Content.Headers.ContentType?.MediaType == "application/json", "Content-Type is not application/json.");
@@ -310,12 +310,12 @@ public class EntityGraphQLEndpointRouteExtensionsTests : IClassFixture<WebApplic
         var requestBody = new StringContent(System.Text.Json.JsonSerializer.Serialize(graphqlRequest), Encoding.UTF8, "application/json");
         var request = new HttpRequestMessage(HttpMethod.Post, "/graphql") { Content = requestBody };
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-        var response = await client.SendAsync(request);
+        var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
         // per the GraphQL over HTTP spec, the legacy application/json media type uses 200 for every
         // response to a well-formed GraphQL-over-HTTP request - errors are in the body
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var responseString = await response.Content.ReadAsStringAsync();
+        var responseString = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         var json = JsonNode.Parse(responseString);
         Assert.NotNull(json);
         Assert.NotNull(json["errors"]);
@@ -424,7 +424,7 @@ public class RawTcpTest : IClassFixture<CustomWebApplicationFactory<Program>>
 
         // Connect via TCP
         using TcpClient tcpClient = new();
-        await tcpClient.ConnectAsync(uri.Host, uri.Port);
+        await tcpClient.ConnectAsync(uri.Host, uri.Port, TestContext.Current.CancellationToken);
 
         await using NetworkStream networkStream = tcpClient.GetStream();
 
@@ -440,11 +440,11 @@ public class RawTcpTest : IClassFixture<CustomWebApplicationFactory<Program>>
             + "{\"query\":\"{ hello }\"}";
 
         byte[] requestBytes = Encoding.UTF8.GetBytes(rawHttp);
-        await networkStream.WriteAsync(requestBytes);
+        await networkStream.WriteAsync(requestBytes, TestContext.Current.CancellationToken);
 
         // Read the raw HTTP response
         byte[] buffer = new byte[4096];
-        int bytesRead = await networkStream.ReadAsync(buffer);
+        int bytesRead = await networkStream.ReadAsync(buffer, TestContext.Current.CancellationToken);
         string responseText = Encoding.UTF8.GetString(buffer, 0, bytesRead);
 
         // Assert
@@ -472,7 +472,7 @@ public class RawTcpTest : IClassFixture<CustomWebApplicationFactory<Program>>
 
         // Connect via TCP
         using TcpClient tcpClient = new();
-        await tcpClient.ConnectAsync(uri.Host, uri.Port);
+        await tcpClient.ConnectAsync(uri.Host, uri.Port, TestContext.Current.CancellationToken);
 
         await using NetworkStream networkStream = tcpClient.GetStream();
 
@@ -488,11 +488,11 @@ public class RawTcpTest : IClassFixture<CustomWebApplicationFactory<Program>>
             + "{\"query\":\"{ hello }\"}";
 
         byte[] requestBytes = Encoding.UTF8.GetBytes(rawHttp);
-        await networkStream.WriteAsync(requestBytes);
+        await networkStream.WriteAsync(requestBytes, TestContext.Current.CancellationToken);
 
         // Read the raw HTTP response
         byte[] buffer = new byte[4096];
-        int bytesRead = await networkStream.ReadAsync(buffer);
+        int bytesRead = await networkStream.ReadAsync(buffer, TestContext.Current.CancellationToken);
         string responseText = Encoding.UTF8.GetString(buffer, 0, bytesRead);
 
         // Assert
@@ -520,7 +520,7 @@ public class RawTcpTest : IClassFixture<CustomWebApplicationFactory<Program>>
 
         // Connect via TCP
         using TcpClient tcpClient = new();
-        await tcpClient.ConnectAsync(uri.Host, uri.Port);
+        await tcpClient.ConnectAsync(uri.Host, uri.Port, TestContext.Current.CancellationToken);
 
         await using NetworkStream networkStream = tcpClient.GetStream();
 
@@ -536,11 +536,11 @@ public class RawTcpTest : IClassFixture<CustomWebApplicationFactory<Program>>
             + "{\"query\":\"{ hello }\"}";
 
         byte[] requestBytes = Encoding.UTF8.GetBytes(rawHttp);
-        await networkStream.WriteAsync(requestBytes);
+        await networkStream.WriteAsync(requestBytes, TestContext.Current.CancellationToken);
 
         // Read the raw HTTP response
         byte[] buffer = new byte[4096];
-        int bytesRead = await networkStream.ReadAsync(buffer);
+        int bytesRead = await networkStream.ReadAsync(buffer, TestContext.Current.CancellationToken);
         string responseText = Encoding.UTF8.GetString(buffer, 0, bytesRead);
 
         // Assert
@@ -577,10 +577,10 @@ public class RawTcpTest : IClassFixture<CustomWebApplicationFactory<Program>>
         // it works fine and the ContentLength is set correctly.
         // hence, the CustomWebApplicationFactory is used to ensure
         // network communication is used, and the ContentLength is not set.
-        HttpResponseMessage resp = await client.PostAsJsonAsync("/graphql", new { query = "{ hello }" });
+        HttpResponseMessage resp = await client.PostAsJsonAsync("/graphql", new { query = "{ hello }" }, cancellationToken: TestContext.Current.CancellationToken);
         resp.EnsureSuccessStatusCode();
 
-        string json = await resp.Content.ReadAsStringAsync();
+        string json = await resp.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.Contains("\"hello\":\"world\"", json);
     }
 }

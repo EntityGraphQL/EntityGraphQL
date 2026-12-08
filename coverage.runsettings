@@ -30,4 +30,8 @@
       </DataCollector>
     </DataCollectors>
   </DataCollectionRunSettings>
+  <!-- CI runs test collections serially (they used to be serial in Release builds only) -->
+  <xUnit>
+    <ParallelizeTestCollections>false</ParallelizeTestCollections>
+  </xUnit>
 </RunSettings>

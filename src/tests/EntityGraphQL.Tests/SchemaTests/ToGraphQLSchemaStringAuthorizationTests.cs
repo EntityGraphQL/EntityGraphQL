@@ -29,7 +29,7 @@ public class ToGraphQLSchemaStringAuthorizationTests
     [Fact]
     public async System.Threading.Tasks.Task AnonymousUserSeesNoProtectedTypesOrFields()
     {
-        var sdl = await MakeRolesSchema().ToGraphQLSchemaStringAsync(Anonymous);
+        var sdl = await MakeRolesSchema().ToGraphQLSchemaStringAsync(Anonymous, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.DoesNotContain("type Project", sdl);
         // a field is hidden when its return type is protected, as introspection does
@@ -47,7 +47,7 @@ public class ToGraphQLSchemaStringAuthorizationTests
     [Fact]
     public async System.Threading.Tasks.Task UserSeesWhatTheirRolesAllow()
     {
-        var sdl = await MakeRolesSchema().ToGraphQLSchemaStringAsync(UserWith("admin"));
+        var sdl = await MakeRolesSchema().ToGraphQLSchemaStringAsync(UserWith("admin"), cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Contains("type Project {", sdl);
         Assert.Contains("projects: [Project!]", sdl);
@@ -61,7 +61,7 @@ public class ToGraphQLSchemaStringAuthorizationTests
     [Fact]
     public async System.Threading.Tasks.Task MutationsShowWhenTheUserMayCallThem()
     {
-        var sdl = await MakeRolesSchema().ToGraphQLSchemaStringAsync(UserWith("can-mutate"));
+        var sdl = await MakeRolesSchema().ToGraphQLSchemaStringAsync(UserWith("can-mutate"), cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Contains("mutation: Mutation", sdl);
         Assert.Contains("needsAuth", sdl);
@@ -83,7 +83,7 @@ public class ToGraphQLSchemaStringAuthorizationTests
         var schema = MakeRolesSchema();
         ISchemaProvider asInterface = schema;
 
-        Assert.Equal(await schema.ToGraphQLSchemaStringAsync(UserWith("admin")), await asInterface.ToGraphQLSchemaStringAsync(UserWith("admin")));
+        Assert.Equal(await schema.ToGraphQLSchemaStringAsync(UserWith("admin"), cancellationToken: TestContext.Current.CancellationToken), await asInterface.ToGraphQLSchemaStringAsync(UserWith("admin"), cancellationToken: TestContext.Current.CancellationToken));
     }
 
     // --- Things that, hidden, would leave something referring to them ---
@@ -95,7 +95,7 @@ public class ToGraphQLSchemaStringAuthorizationTests
     [Fact]
     public async System.Threading.Tasks.Task TypeEmptiedByFieldAuthIsRemovedWithItsReferences()
     {
-        var sdl = await MakeVisibilitySchema().ToGraphQLSchemaStringAsync(Anonymous);
+        var sdl = await MakeVisibilitySchema().ToGraphQLSchemaStringAsync(Anonymous, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.DoesNotContain("Engine", sdl);
         Assert.DoesNotContain("engine", sdl);
@@ -107,7 +107,7 @@ public class ToGraphQLSchemaStringAuthorizationTests
     [Fact]
     public async System.Threading.Tasks.Task ProtectedInterfaceIsDroppedFromImplements()
     {
-        var sdl = await MakeVisibilitySchema().ToGraphQLSchemaStringAsync(Anonymous);
+        var sdl = await MakeVisibilitySchema().ToGraphQLSchemaStringAsync(Anonymous, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.DoesNotContain("INamed", sdl);
         Assert.DoesNotContain("implements", sdl);
@@ -120,13 +120,13 @@ public class ToGraphQLSchemaStringAuthorizationTests
     {
         var schema = MakeVisibilitySchema();
 
-        var anonymous = await schema.ToGraphQLSchemaStringAsync(Anonymous);
+        var anonymous = await schema.ToGraphQLSchemaStringAsync(Anonymous, cancellationToken: TestContext.Current.CancellationToken);
         Assert.DoesNotContain("carsBy", anonymous);
         Assert.DoesNotContain("Level", anonymous);
         Assert.DoesNotContain("Filter", anonymous);
         AssertEveryReferencedTypeIsDefined(anonymous);
 
-        var admin = await schema.ToGraphQLSchemaStringAsync(UserWith("admin"));
+        var admin = await schema.ToGraphQLSchemaStringAsync(UserWith("admin"), cancellationToken: TestContext.Current.CancellationToken);
         Assert.Contains("carsBy(", admin);
         AssertEveryReferencedTypeIsDefined(admin);
     }
@@ -137,7 +137,7 @@ public class ToGraphQLSchemaStringAuthorizationTests
     {
         var schema = SchemaBuilder.FromObject<AllProtectedContext>();
 
-        var sdl = await schema.ToGraphQLSchemaStringAsync(Anonymous);
+        var sdl = await schema.ToGraphQLSchemaStringAsync(Anonymous, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Contains("query: Query", sdl);
         Assert.Contains("type Query", sdl);
@@ -153,12 +153,12 @@ public class ToGraphQLSchemaStringAuthorizationTests
         schema.AddScalarType<Money>("Money", "An amount").RequiresAnyRole("admin");
         schema.Type<Car>().AddField("price", c => new Money(), "Price");
 
-        var anonymous = await schema.ToGraphQLSchemaStringAsync(Anonymous);
+        var anonymous = await schema.ToGraphQLSchemaStringAsync(Anonymous, cancellationToken: TestContext.Current.CancellationToken);
         Assert.DoesNotContain("Money", anonymous);
         Assert.DoesNotContain("price", anonymous);
         AssertEveryReferencedTypeIsDefined(anonymous);
 
-        var admin = await schema.ToGraphQLSchemaStringAsync(UserWith("admin"));
+        var admin = await schema.ToGraphQLSchemaStringAsync(UserWith("admin"), cancellationToken: TestContext.Current.CancellationToken);
         Assert.Contains("scalar Money", admin);
         Assert.Contains("price: Money", admin);
     }
@@ -173,14 +173,14 @@ public class ToGraphQLSchemaStringAuthorizationTests
         var schema = MakeVisibilitySchema();
         schema.AddDirective(new LevelDirective());
 
-        var anonymous = await schema.ToGraphQLSchemaStringAsync(Anonymous);
+        var anonymous = await schema.ToGraphQLSchemaStringAsync(Anonymous, cancellationToken: TestContext.Current.CancellationToken);
         Assert.DoesNotContain("@atLevel", anonymous);
         Assert.DoesNotContain("Level", anonymous);
         // directives without hidden argument types are untouched
         Assert.Contains("directive @include", anonymous);
         AssertEveryReferencedTypeIsDefined(anonymous);
 
-        var admin = await schema.ToGraphQLSchemaStringAsync(UserWith("admin"));
+        var admin = await schema.ToGraphQLSchemaStringAsync(UserWith("admin"), cancellationToken: TestContext.Current.CancellationToken);
         Assert.Contains("directive @atLevel(level: Level!)", admin);
 
         var result = schema.ExecuteRequestWithContext(new QueryRequest { Query = "{ __schema { directives { name } } }" }, new VisibilityContext(), null, Anonymous);

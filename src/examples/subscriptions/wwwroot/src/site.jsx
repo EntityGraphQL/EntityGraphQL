@@ -1,6 +1,7 @@
 ﻿import React, { useEffect } from 'react';
 import ReactDOM from 'react-dom/client';
-import { ApolloClient, InMemoryCache, ApolloProvider, gql, useMutation, split, HttpLink, useSubscription } from '@apollo/client';
+import { ApolloClient, InMemoryCache, gql } from '@apollo/client';
+import { ApolloProvider, useMutation, useSubscription } from '@apollo/client/react';
 import { GraphQLWsLink } from "@apollo/client/link/subscriptions";
 import { createClient } from "graphql-ws";
 

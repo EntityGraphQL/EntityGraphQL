@@ -111,7 +111,7 @@ public class AsyncTests
         serviceCollection.AddSingleton(context);
 
         // Test 1: Normal execution (should work)
-        var result1 = await schema.ExecuteRequestAsync(gql, serviceCollection.BuildServiceProvider(), null);
+        var result1 = await schema.ExecuteRequestAsync(gql, serviceCollection.BuildServiceProvider(), null, null, TestContext.Current.CancellationToken);
         Assert.Null(result1.Errors);
         Assert.NotNull(result1.Data);
         var age1 = ((dynamic)result1.Data!["people"]!)[0].delayedAge;

@@ -113,11 +113,12 @@ internal class NickService
 
 internal class CounterService
 {
-    public int CallCount { get; private set; }
+    private int callCount;
+    public int CallCount => callCount;
 
     public async System.Threading.Tasks.Task<int> GetValueAsync(int id)
     {
-        CallCount += 1;
+        System.Threading.Interlocked.Increment(ref callCount);
         // Simulate async boundary
         await System.Threading.Tasks.Task.Yield();
         return id;

@@ -269,7 +269,7 @@ public class ConcurrencyTests
         // the permits already acquired were never released
         var registry = new ConcurrencyLimiterRegistry();
         var semaphoreB = registry.GetSemaphore("B", 1);
-        await semaphoreB.WaitAsync(); // make B unavailable so A acquires then B blocks until cancelled
+        await semaphoreB.WaitAsync(TestContext.Current.CancellationToken); // make B unavailable so A acquires then B blocks until cancelled
 
         using var cts = new CancellationTokenSource(100);
         var operation = System.Linq.Expressions.Expression.Lambda(System.Linq.Expressions.Expression.Constant(System.Threading.Tasks.Task.FromResult<object?>("done")));

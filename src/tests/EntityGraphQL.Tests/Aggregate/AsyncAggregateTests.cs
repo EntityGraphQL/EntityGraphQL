@@ -269,7 +269,7 @@ public class AsyncAggregateTests
 
         Assert.NotNull(result.Errors);
         // the request ends at the cancellation - give any calls still being made time to show up
-        await System.Threading.Tasks.Task.Delay(300);
+        await System.Threading.Tasks.Task.Delay(300, TestContext.Current.CancellationToken);
         Assert.Equal(1, svc.Calls);
     }
 

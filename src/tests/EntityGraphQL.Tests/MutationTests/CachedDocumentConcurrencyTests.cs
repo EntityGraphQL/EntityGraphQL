@@ -179,7 +179,7 @@ public class CachedDocumentConcurrencyTests
                 null
             )
         );
-        if (!await gatedA.Reached.WaitAsync(5000))
+        if (!await gatedA.Reached.WaitAsync(5000, TestContext.Current.CancellationToken))
         {
             var earlyResult = await taskA;
             Assert.Fail($"request A never reached pass 1 execution. Result errors: {string.Join("; ", earlyResult.Errors?.Select(e => e.Message) ?? ["none - completed without enumerating"])}");
