@@ -12,6 +12,7 @@
 - `__TypeKind` and `__DirectiveLocation` are enum types in introspection, and `__Type.kind` and `__Directive.locations` are typed with them (`__TypeKind!`, `[__DirectiveLocation!]!`) as the spec defines. The values are unchanged.
 - `DirectiveProcessor<TArguments>` has a virtual `IsRepeatable` to override, as `IDirectiveProcessor` does.
 - The SDL marks a repeatable directive `repeatable`, and a deprecated directive argument `@deprecated`. Introspection reports a deprecated directive argument as deprecated (`__Directive.args(includeDeprecated:)` already filtered on it, but it was never set).
+- Updated dependencies: `Parlot` 1.6.0, and `System.Runtime.Caching` and `Microsoft.Extensions.Logging.Abstractions` to their latest patch for .NET 9 and .NET 10.
 
 ## Fixes
 
