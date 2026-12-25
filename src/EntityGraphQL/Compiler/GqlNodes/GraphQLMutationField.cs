@@ -41,7 +41,7 @@ public class GraphQLMutationField : BaseGraphQLQueryField
         }
         catch (EntityGraphQLException ex)
         {
-            throw new EntityGraphQLException(GraphQLErrorCategory.ExecutionError, ex.Messages, null, BuildPath(), ex);
+            throw new EntityGraphQLException(GraphQLErrorCategory.ExecutionError, ex.Errors, null, BuildPath(), ex);
         }
         catch (Exception ex)
         {

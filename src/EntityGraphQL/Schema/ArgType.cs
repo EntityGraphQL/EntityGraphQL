@@ -172,9 +172,9 @@ public class ArgType
         if (valType != null && valType.IsGenericType && valType.GetGenericTypeDefinition() == typeof(RequiredField<>))
             val = valType.GetProperty("Value")!.GetValue(val);
         if (requiredAttribute != null && !requiredAttribute.IsValid(val))
-            validationErrors.Add(requiredAttribute.ErrorMessage != null ? $"Field '{field.Name}' - {requiredAttribute.ErrorMessage}" : $"Field '{field.Name}' - missing required argument '{Name}'");
+            AddError(requiredAttribute.ErrorMessage != null ? $"Field '{field.Name}' - {requiredAttribute.ErrorMessage}" : $"Field '{field.Name}' - missing required argument '{Name}'");
         else if (IsRequired && val == null && !DefaultValue.IsSet)
-            validationErrors.Add($"Field '{field.Name}' - missing required argument '{Name}'");
+            AddError($"Field '{field.Name}' - missing required argument '{Name}'");
 
         // Validate using all DataAnnotations validation attributes on the member
         if (Type.SchemaType.IsInput)
@@ -184,9 +184,11 @@ public class ArgType
             var context = new ArgumentValidatorContext(field, val);
 
             await validator.ValidateAsync(context);
-            validationErrors.UnionWith(context.Errors);
+            ArgumentValidationErrors.AddRange(validationErrors, context.ErrorsWithExtensions);
         }
 
         Type.SchemaType.Validate(val);
+
+        void AddError(string message) => ArgumentValidationErrors.Add(validationErrors, new GraphQLError(message, DataAnnotationsValidator.MemberExtensions([Name])));
     }
 }

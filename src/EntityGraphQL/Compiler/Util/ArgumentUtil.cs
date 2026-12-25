@@ -5,6 +5,7 @@ using System.Linq.Expressions;
 using System.Reflection;
 using EntityGraphQL.Compiler.Util;
 using EntityGraphQL.Schema;
+using EntityGraphQL.Schema.Validators;
 
 namespace EntityGraphQL.Compiler;
 
@@ -100,9 +101,14 @@ public static class ArgumentUtil
                 // the GraphQL types on both sides of this message are often the same, so on their own they say
                 // nothing about why the value could not be built - carry the cause when we're allowed to show it
                 var message = $"Variable or value used for argument '{argField.Name}' does not match argument type '{argField.Type}' on field '{fieldName}'";
+                Dictionary<string, object>? extensions = null;
                 if (schema.IsAllowedException(ex))
+                {
                     message = $"{message} - {ex.Message}";
-                validationErrors.Add(message);
+                    // e.g. thrown by an input type's OnValidate
+                    extensions = (ex as EntityGraphQLException)?.Errors[0].Extensions;
+                }
+                ArgumentValidationErrors.Add(validationErrors, new GraphQLError(message, extensions));
             }
         }
 
@@ -147,7 +153,7 @@ public static class ArgumentUtil
                     validator.Validator.ValidateAsync(context).GetAwaiter().GetResult();
                     argumentValues = context.Arguments;
 
-                    validationErrors.UnionWith(context.Errors);
+                    ArgumentValidationErrors.AddRange(validationErrors, context.ErrorsWithExtensions);
                 }
             }
         }

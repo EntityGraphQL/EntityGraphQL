@@ -2,12 +2,18 @@
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Threading.Tasks;
 
 namespace EntityGraphQL.Schema.Validators;
 
 public class DataAnnotationsValidator : IArgumentValidator
 {
+    /// <summary>
+    /// The key in an error's extensions that holds the schema names of the arguments or input fields that are not valid
+    /// </summary>
+    public const string MemberNamesKey = "memberNames";
+
     public Task ValidateAsync(ArgumentValidatorContext context)
     {
         // as object: a method call with a dynamic argument has the runtime binder import the argument's type - a
@@ -49,7 +55,7 @@ public class DataAnnotationsValidator : IArgumentValidator
                             {
                                 if (!string.IsNullOrWhiteSpace(result.ErrorMessage))
                                 {
-                                    context.AddError(result.ErrorMessage);
+                                    context.AddError(result.ErrorMessage, MemberExtensions([arg.Value.Name]));
                                 }
                             });
                         }
@@ -89,7 +95,12 @@ public class DataAnnotationsValidator : IArgumentValidator
                 {
                     if (!string.IsNullOrWhiteSpace(result.ErrorMessage))
                     {
-                        context.AddError(result.ErrorMessage);
+                        // empty when the error is about the object as a whole
+                        var memberNames = result.MemberNames.Where(name => !string.IsNullOrEmpty(name)).Select(name => MemberSchemaName(context, obj, name)).ToList();
+                        if (memberNames.Count > 0)
+                            context.AddError(result.ErrorMessage, MemberExtensions(memberNames));
+                        else
+                            context.AddError(result.ErrorMessage);
                     }
                 });
             }
@@ -112,7 +123,7 @@ public class DataAnnotationsValidator : IArgumentValidator
                 {
                     if (value == null)
                     {
-                        context.AddError($"missing required argument '{SchemaName(context, property.Name)}'");
+                        context.AddError($"missing required argument '{SchemaName(context, property.Name)}'", MemberExtensions([MemberSchemaName(context, obj, property.Name)]));
                     }
                     continue;
                 }
@@ -130,6 +141,26 @@ public class DataAnnotationsValidator : IArgumentValidator
                 ValidateObjectRecursive(context, value);
             }
         }
+    }
+
+    internal static Dictionary<string, object> MemberExtensions(IEnumerable<string> memberNames) => new() { [MemberNamesKey] = memberNames.Distinct().ToList() };
+
+    /// <summary>
+    /// The schema name of a member of obj, which is either the field's arguments object or an input object somewhere in it.
+    /// An input object's members are looked up on its own schema type, as they can share a dotnet name with an argument.
+    /// </summary>
+    private static string MemberSchemaName(ArgumentValidatorContext context, object obj, string memberName)
+    {
+        var schema = context.Field.Schema;
+        if (schema.TryGetSchemaType(obj.GetType(), true, out var schemaType, null) && schemaType!.IsInput)
+        {
+            foreach (var field in schemaType.GetFields())
+            {
+                if (field.ResolveExpression is MemberExpression { Member: var member } && member.Name == memberName && member.DeclaringType!.IsInstanceOfType(obj))
+                    return field.Name;
+            }
+        }
+        return ReferenceEquals(obj, (object?)context.Arguments) ? SchemaName(context, memberName) : schema.SchemaFieldNamer(memberName);
     }
 
     /// <summary>

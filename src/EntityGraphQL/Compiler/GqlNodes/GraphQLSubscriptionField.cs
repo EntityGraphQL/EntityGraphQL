@@ -41,7 +41,7 @@ public class GraphQLSubscriptionField : BaseGraphQLQueryField
         }
         catch (EntityGraphQLException ex)
         {
-            throw new EntityGraphQLException(ex.Category, ex.Message, null, ex.Path ?? BuildPath(), ex);
+            throw new EntityGraphQLException(ex.Category, ex.Errors, null, ex.Path ?? BuildPath(), ex);
         }
     }
 
