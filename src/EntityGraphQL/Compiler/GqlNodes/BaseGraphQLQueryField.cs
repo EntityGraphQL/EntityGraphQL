@@ -5,6 +5,7 @@ using System.Linq.Expressions;
 using System.Runtime.CompilerServices;
 using EntityGraphQL.Compiler.Util;
 using EntityGraphQL.Schema;
+using EntityGraphQL.Schema.Validators;
 
 namespace EntityGraphQL.Compiler;
 
@@ -217,7 +218,7 @@ public abstract class BaseGraphQLQueryField : BaseGraphQLField
     {
         // Need the args that may be used in the bulk resolver expression
         var argumentValue = default(object);
-        var validationErrors = new HashSet<string>();
+        var validationErrors = new ArgumentValidationErrors();
         var bulkFieldArgParam = bulkResolver.BulkArgParam;
         var newArgParam = bulkFieldArgParam != null ? Expression.Parameter(bulkFieldArgParam!.Type, $"{bulkFieldArgParam.Name}_exec") : null;
         compileContext.AddArgsToCompileContext(field.Field!, field.Arguments, docParam, docVariables, ref argumentValue, validationErrors, newArgParam);

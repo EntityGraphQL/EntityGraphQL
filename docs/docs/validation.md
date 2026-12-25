@@ -261,3 +261,52 @@ The result will look like this
 You can they check the `type` field on the error and display it to the user.
 
 You can also `throw` the `EntityGraphQLException` which also takes an extensions arguments.
+
+### Which argument is not valid
+
+An error from a validation attribute (`[Required]`, `[Range]`, `[StringLength]` etc.) has the arguments or input fields that failed in `memberNames`, using their names in the schema. This is the same for queries, mutations, subscriptions and the fields of nested input objects.
+
+```json
+{
+  "errors": [
+    {
+      "message": "Field 'addActor' - Actor Name is required",
+      "extensions": {
+        "memberNames": ["name"]
+      }
+    }
+  ]
+}
+```
+
+It is a list as an error can be about more than one member: an `IValidatableObject` can return a `ValidationResult` with many member names, and members of a field that fail with the same message are reported as one error. A field of a nested input object has its own name only, not the path to it. If you write your own `ValidationAttribute` or `IValidatableObject`, return the member names in the `ValidationResult` - without them the error has no `memberNames`.
+
+### Extensions from an argument validator
+
+`ArgumentValidatorContext.AddError` also takes extensions.
+
+```cs
+schema.Mutation().Add(AddPerson)
+    .AddValidator(context =>
+    {
+        if (context.Arguments is PersonArgs args && args.Name == "Luke")
+            context.AddError("Name can't be Luke", new Dictionary<string, object> { { "memberNames", new[] { "name" } }, { "code", "NAME_NOT_ALLOWED" } });
+    });
+```
+
+## Localizing messages
+
+Validation attributes can read their message from a resource, which uses the `CurrentUICulture` of the request (see `UseRequestLocalization` in ASP.NET). With `memberNames` a client can show the message beside the right input.
+
+```cs
+[GraphQLArguments]
+public class AddPersonArgs
+{
+    [StringLength(20, ErrorMessageResourceType = typeof(Messages), ErrorMessageResourceName = nameof(Messages.TooLong))]
+    public string Name { get; set; }
+}
+```
+
+The message still starts with the field name (`Field 'addPerson' - `). To translate in the client or a custom validator instead, add a code to the extensions as above and use that to look up the text.
+
+A missing `[Required]` argument that uses a resource also has the error `missing required argument 'name'`, which is not localized.

@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -67,13 +68,24 @@ public class GraphQLError : Dictionary<string, object>
         if (obj is not GraphQLError other)
             return false;
 
-        bool extensionsEqual =
-            (Extensions == null && other.Extensions == null)
-            || (Extensions != null && other.Extensions != null && Extensions.Count == other.Extensions.Count && !Extensions.Except(other.Extensions).Any());
+        bool extensionsEqual = (Extensions == null && other.Extensions == null) || (Extensions != null && other.Extensions != null && ExtensionsEqual(Extensions, other.Extensions));
 
         bool locationsEqual = (Locations == null && other.Locations == null) || (Locations != null && other.Locations != null && Locations.SequenceEqual(other.Locations));
 
         return Message == other.Message && ((Path == null && other.Path == null) || (Path != null && other.Path != null && Path.SequenceEqual(other.Path))) && locationsEqual && extensionsEqual;
+    }
+
+    internal static bool ExtensionsEqual(Dictionary<string, object> a, Dictionary<string, object> b) =>
+        a.Count == b.Count && a.All(kv => b.TryGetValue(kv.Key, out var value) && ExtensionValuesEqual(kv.Value, value));
+
+    /// <summary>
+    /// Lists are compared by their items, so errors that say the same thing are equal
+    /// </summary>
+    private static bool ExtensionValuesEqual(object? a, object? b)
+    {
+        if (Equals(a, b))
+            return true;
+        return a is IList listA && b is IList listB && listA.Count == listB.Count && listA.Cast<object?>().Zip(listB.Cast<object?>(), ExtensionValuesEqual).All(equal => equal);
     }
 
     public override int GetHashCode()
@@ -94,7 +106,7 @@ public class GraphQLError : Dictionary<string, object>
             foreach (var kv in Extensions.OrderBy(kv => kv.Key))
             {
                 hash = hash * 31 + kv.Key.GetHashCode();
-                hash = hash * 31 + (kv.Value?.GetHashCode() ?? 0);
+                hash = hash * 31 + (kv.Value is IList list ? list.Count : kv.Value?.GetHashCode() ?? 0);
             }
         }
         return hash;

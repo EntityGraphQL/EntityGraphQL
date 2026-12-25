@@ -314,7 +314,9 @@ public class GraphQLWebSocketServer<TQueryType> : IGraphQLWebSocketServer, IDisp
 
     public Task SendErrorAsync(string id, Exception exception)
     {
-        return SendErrorAsync(id, new List<GraphQLError> { new(exception.Message, null) });
+        // e.g. which arguments are not valid, from validating the arguments of the fields selected on an event
+        var extensions = (exception as EntityGraphQLException)?.Errors[0].Extensions;
+        return SendErrorAsync(id, new List<GraphQLError> { new(exception.Message, extensions) });
     }
 
     public Task SendErrorAsync(string id, IEnumerable<GraphQLError> errors)

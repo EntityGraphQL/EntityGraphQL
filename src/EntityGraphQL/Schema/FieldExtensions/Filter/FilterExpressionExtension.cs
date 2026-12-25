@@ -66,7 +66,7 @@ public class FilterExpressionExtension : BaseFieldExtension
                 }
                 catch (EntityGraphQLException ex)
                 {
-                    throw new EntityGraphQLException(ex.Category, $"Field '{fieldNode.Name}' - {ex.Message}");
+                    throw new EntityGraphQLException(ex.Category, $"Field '{fieldNode.Name}' - {ex.Message}", ex.Errors[0].Extensions);
                 }
             }
 

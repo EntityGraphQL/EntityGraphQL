@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using EntityGraphQL.Compiler;
 using EntityGraphQL.Compiler.Util;
+using EntityGraphQL.Schema.Validators;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace EntityGraphQL.Schema;
@@ -86,7 +87,7 @@ public abstract class MethodField : BaseField
         var allArgs = new List<object?>();
         var argsToValidate = new Dictionary<string, object>();
         object? argInstance = null;
-        var validationErrors = new HashSet<string>();
+        var validationErrors = new ArgumentValidationErrors();
         var setProperties = new List<string>();
 
         var graphQLArgumentsSet = new ArgumentsTracker();
@@ -186,15 +187,12 @@ public abstract class MethodField : BaseField
                 // mutations/subscriptions execute in an async context - validators are genuinely awaited
                 await argValidator(validatorContext);
             }
-            if (validatorContext.Errors != null && validatorContext.Errors.Count > 0)
-            {
-                validationErrors.UnionWith(validatorContext.Errors);
-            }
+            ArgumentValidationErrors.AddRange(validationErrors, validatorContext.ErrorsWithExtensions);
         }
 
         if (validationErrors.Count > 0)
         {
-            throw new EntityGraphQLException(GraphQLErrorCategory.DocumentError, validationErrors);
+            throw new EntityGraphQLException(GraphQLErrorCategory.DocumentError, ArgumentValidationErrors.ToErrors(validationErrors));
         }
 
         // we create an instance _per request_ injecting any parameters to the constructor

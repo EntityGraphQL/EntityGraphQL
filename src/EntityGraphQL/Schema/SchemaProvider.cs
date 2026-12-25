@@ -635,10 +635,10 @@ public class SchemaProvider<TContextType> : ISchemaProvider, IDisposable
         {
             AggregateException aggregateException => aggregateException.InnerExceptions.SelectMany(ie => GenerateErrors(ie, fieldName)),
             EntityGraphQLFieldException fieldException => [new GraphQLError(AllowedExceptionMessage(fieldException, fieldName), fieldName == null ? null : [fieldName], null)],
-            EntityGraphQLException graphqlException => graphqlException.Messages.Select(m => new GraphQLError(
-                m,
+            EntityGraphQLException graphqlException => graphqlException.Errors.Select(e => new GraphQLError(
+                e.Message,
                 graphqlException.Path,
-                (IDictionary<string, object>?)graphqlException.Extensions,
+                e.Extensions ?? [],
                 graphqlException.Location != null ? [graphqlException.Location] : null
             )),
             TargetInvocationException targetInvocationException => GenerateErrors(targetInvocationException.InnerException!, fieldName),

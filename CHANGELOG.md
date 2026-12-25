@@ -3,10 +3,13 @@
 ## Changes
 
 - The .NET 11 build (`net11.0`) of `EntityGraphQL` and `EntityGraphQL.AspNet` is compiled with runtime async (`runtime-async=on`), as the .NET 11 libraries are. Async methods have no compiler-generated state machines: async field resolution allocates about 10% less, and live stack traces (profilers, the debugger) show the real call chain. Earlier targets are unchanged.
+- An error from argument validation says which arguments or input fields are not valid: `extensions.memberNames` has their schema names, for validation attributes (`[Required]`, `[Range]` etc.) and missing required arguments, in queries, mutations, subscriptions and nested input objects. Messages are unchanged. See [#313](https://github.com/EntityGraphQL/EntityGraphQL/issues/313).
+- `ArgumentValidatorContext.AddError(message, extensions)` adds custom data to an error from an argument validator, as `IGraphQLValidator` does. `EntityGraphQLException` can be created with errors that each have their own extensions, and has them in `Errors`.
 - Updated `Parlot` to 2.5.1, which parses the filter and sort expression language. No API changes; it allocates slightly less.
 
 ## Fixes
 
+- The `extensions` of an `EntityGraphQLException` thrown in a mutation are in the response. They were dropped.
 - A request cancelled through its `CancellationToken` (a client disconnecting, say) is no longer logged at Error, whether the resolver was cancelled mid-flight or the token was cancelled before execution. Each abandoned request logged `Error executing field` though nothing had failed. The caller still gets the same GraphQL error, and an `OperationCanceledException` the request did not ask for (an `HttpClient` timeout) is still logged.
 - A mutation or subscription added from a delegate (`schema.Mutation().Add("name", (...) => ...)`) is called on the delegate's own target, so a lambda that uses a captured variable sees it and a method on a static class can be added. A new instance of the delegate's declaring type was created for each call, so captured variables were null (a `NullReferenceException`), and a static class failed to be created.
 - A field returning a list of a nullable value type (`List<double?>`, `int?[]`, `IEnumerable<Guid?>`) is a list of its scalar with nullable items (`[Float]`). Building the schema failed with ``No schema type found for dotnet type 'Nullable`1'``. An array of a nullable value type, or of a nullable reference type (`string?[]`), also has nullable items in the schema: they were non-null (`[Int!]`) and only generic collections read their item's nullability.

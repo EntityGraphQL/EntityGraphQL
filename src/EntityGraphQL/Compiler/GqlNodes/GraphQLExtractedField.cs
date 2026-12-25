@@ -4,6 +4,7 @@ using System.Linq;
 using System.Linq.Expressions;
 using EntityGraphQL.Compiler.Util;
 using EntityGraphQL.Schema;
+using EntityGraphQL.Schema.Validators;
 
 namespace EntityGraphQL.Compiler;
 
@@ -71,7 +72,7 @@ public class GraphQLExtractedField : BaseGraphQLField
                 {
                     execArgsParam = Expression.Parameter(argumentsParam.Type, $"{argumentsParam.Name}_exec");
                     object? argumentValue = null;
-                    var validationErrors = new HashSet<string>();
+                    var validationErrors = new ArgumentValidationErrors();
                     compileContext.AddArgsToCompileContext(selection.Field, selection.Arguments, docParam, docVariables, ref argumentValue, validationErrors, execArgsParam);
                     // validate only - these run against the data before the field itself is built
                     GraphQLHelper.ValidateAndReplaceFieldArgs(selection.Field, null, replacer, ref argumentValue, ref fieldExp, validationErrors, null);

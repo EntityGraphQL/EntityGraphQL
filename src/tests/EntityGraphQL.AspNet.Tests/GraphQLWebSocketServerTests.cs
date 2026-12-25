@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Net.WebSockets;
 using EntityGraphQL.AspNet.WebSockets;
 using EntityGraphQL.Schema;
@@ -601,6 +602,75 @@ public class GraphQLWebSocketServerTests
         var error = Assert.Single(sent, m => m.Contains($"\"type\":\"{GraphQLWSMessageType.Error}\""));
         Assert.Contains(id, error);
         Assert.Contains("the stream broke", error);
+    }
+
+    [Fact]
+    public async Task TestEventErrorHasExtensionsOfArgumentValidation()
+    {
+        // the arguments of a field selected on the event are validated when there is an event
+        var (server, socket, httpContext) = Setup();
+        httpContext
+            .Object.RequestServices.GetRequiredService<SchemaProvider<TestQueryContext>>()
+            .Type<Message>()
+            .AddField("start", new StartArgs(), (message, args) => message.Text!.Substring(0, args.Length), "Start of the text");
+        var id = Guid.NewGuid().ToString();
+        var chatService = httpContext.Object.RequestServices.GetRequiredService<TestChatService>();
+
+        var errorSent = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        socket
+            .Setup(s => s.SendAsync(It.IsAny<ArraySegment<byte>>(), It.IsAny<WebSocketMessageType>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask)
+            .Callback(
+                (ArraySegment<byte> segment, WebSocketMessageType _, bool _, CancellationToken _) =>
+                {
+                    var sent = System.Text.Encoding.UTF8.GetString(segment);
+                    if (sent.Contains($"\"type\":\"{GraphQLWSMessageType.Error}\""))
+                        errorSent.TrySetResult(sent);
+                }
+            );
+
+        var recvSeq = new MockSequence();
+        socket.InSequence(recvSeq).SetupReceiveAsync($"{{\"type\":\"{GraphQLWSMessageType.ConnectionInit}\"}}");
+        socket
+            .InSequence(recvSeq)
+            .SetupReceiveAsync(
+                new GraphQLWSRequest
+                {
+                    Id = id,
+                    Type = GraphQLWSMessageType.Subscribe,
+                    Payload = new QueryRequest { Query = "subscription { onMessage { start(length: 20) } }" },
+                },
+                () =>
+                {
+                    var broadcaster = (EntityGraphQL.Subscriptions.Broadcaster<Message>)chatService.Subscribe();
+                    SpinWait.SpinUntil(() => broadcaster.Subscribers.Count > 0, 5000);
+                    chatService.PostMessage("Hello");
+                }
+            );
+        socket
+            .InSequence(recvSeq)
+            .Setup(s => s.ReceiveAsync(It.IsAny<ArraySegment<byte>>(), It.IsAny<CancellationToken>()))
+            .Returns(
+                async (ArraySegment<byte> _, CancellationToken ct) =>
+                {
+                    await errorSent.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+                    return new WebSocketReceiveResult(0, WebSocketMessageType.Close, true, WebSocketCloseStatus.NormalClosure, "Test over");
+                }
+            );
+        socket.SetupAndAssertCloseAsync((int)WebSocketCloseStatus.NormalClosure, "Test over");
+
+        await server.HandleAsync();
+
+        var payload = System.Text.Json.JsonDocument.Parse(await errorSent.Task).RootElement.GetProperty("payload");
+        var error = Assert.Single(payload.EnumerateArray());
+        Assert.Equal("Field 'start' - Length is too long", error.GetProperty("message").GetString());
+        Assert.Equal("length", Assert.Single(error.GetProperty("extensions").GetProperty("memberNames").EnumerateArray()).GetString());
+    }
+
+    private class StartArgs
+    {
+        [Range(1, 10, ErrorMessage = "Length is too long")]
+        public int Length { get; set; } = 1;
     }
 
     private static Mock<HttpContext> SetupMockHttpContext()

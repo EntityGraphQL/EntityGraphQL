@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using System.Linq;
 using System.Linq.Expressions;
 using EntityGraphQL.Schema;
+using EntityGraphQL.Schema.FieldExtensions;
+using EntityGraphQL.Subscriptions;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -518,6 +521,248 @@ public class ValidationTests
         Assert.Contains(results.Errors, e => e.Message.Contains("Zip code must be exactly 5 characters"));
     }
 
+    private static QueryResult Execute(SchemaProvider<ValidationTestsContext> schema, string query, IServiceProvider? services = null) =>
+        schema.ExecuteRequestWithContext(new QueryRequest { Query = query }, new ValidationTestsContext { Movies = [new Movie { Id = 1, Title = "Heat" }] }, services, null);
+
+    private static SchemaProvider<ValidationTestsContext> SchemaWithMutations()
+    {
+        var schema = SchemaBuilder.FromObject<ValidationTestsContext>();
+        schema.AddMutationsFrom<ValidationTestsMutations>(new SchemaBuilderOptions { AutoCreateInputTypes = true });
+        return schema;
+    }
+
+    private static void AssertMembers(QueryResult result, string message, params string[] memberNames)
+    {
+        Assert.NotNull(result.Errors);
+        var error = Assert.Single(result.Errors, e => e.Message == message);
+        Assert.NotNull(error.Extensions);
+        Assert.Equal(memberNames, Assert.IsAssignableFrom<IEnumerable<string>>(error.Extensions["memberNames"]));
+    }
+
+    [Fact]
+    public void TestMemberNamesOnQueryFieldArgs()
+    {
+        var schema = SchemaBuilder.FromObject<ValidationTestsContext>();
+        schema.Query().ReplaceField("movies", new MovieQueryArgsWithAttributes(), (ctx, args) => ctx.Movies.Where(m => m.Title.Contains(args.Title)), "Movies");
+
+        var result = Execute(schema, @"{ movies(price: 150 title: ""this is too long"") { id } }");
+
+        Assert.Equal(3, result.Errors!.Count);
+        AssertMembers(result, "Field 'movies' - Genre is required", "genre");
+        AssertMembers(result, "Field 'movies' - Title must be less than 5 characters", "title");
+        AssertMembers(result, "Field 'movies' - Price must be between $1 and $100", "price");
+    }
+
+    [Fact]
+    public void TestMemberNamesOnMutationArgsAndNestedInput()
+    {
+        var result = Execute(SchemaWithMutations(), @"mutation { addMovie(price: 150 rating: ""this is too long"", cast: [{ actor: """" character: ""Barney"" }]) { id } }");
+
+        Assert.Equal(7, result.Errors!.Count);
+        AssertMembers(result, "Field 'addMovie' - Title is required", "title");
+        AssertMembers(result, "Field 'addMovie' - Date is required", "releaseDate");
+        AssertMembers(result, "Field 'addMovie' - Price must be between $1 and $100", "price");
+        AssertMembers(result, "Field 'addMovie' - Actor is required", "actor");
+        AssertMembers(result, "Field 'addMovie' - Character must be less than 5 characters", "character");
+    }
+
+    [Fact]
+    public void TestMemberNamesOnInlineMutationArgs()
+    {
+        var result = Execute(SchemaWithMutations(), @"mutation { addMovieInline(price: 150 rating: ""this is too long"") { id } }");
+
+        Assert.Equal(3, result.Errors!.Count);
+        AssertMembers(result, "Field 'addMovieInline' - Title is required", "title");
+        AssertMembers(result, "Field 'addMovieInline' - Price must be between $1 and $100", "price");
+        AssertMembers(result, "Field 'addMovieInline' - Rating must be less than 5 characters", "rating");
+    }
+
+    [Fact]
+    public void TestMemberNamesOnInputTypeArgument()
+    {
+        var result = Execute(
+            SchemaWithMutations(),
+            @"mutation { addPersonWithNestedGraphQLInputType(person: { personName: ""TooLongName"", age: 25, address: { street: ""Short"", zipCode: ""12"" } }) { id } }"
+        );
+
+        Assert.Equal(2, result.Errors!.Count);
+        AssertMembers(result, "Field 'addPersonWithNestedGraphQLInputType' - Person name must be less than 5 characters", "personName");
+        AssertMembers(result, "Field 'addPersonWithNestedGraphQLInputType' - Zip code must be exactly 5 characters", "zipCode");
+    }
+
+    [Fact]
+    public void TestMemberNamesAreTheSchemaNames()
+    {
+        // Code is an argument, and a field of the nested input type under another name
+        var schema = SchemaBuilder.FromObject<ValidationTestsContext>();
+        schema.Mutation().Add("renamed", (RenamedArgs args) => true, new SchemaBuilderOptions { AutoCreateInputTypes = true });
+
+        var result = Execute(schema, @"mutation { renamed(code: ""too long"", nested: { inputCode: ""too long"" }) }");
+
+        Assert.Equal(2, result.Errors!.Count);
+        AssertMembers(result, "Field 'renamed' - Argument code is too long", "code");
+        AssertMembers(result, "Field 'renamed' - Nested code is too long", "inputCode");
+    }
+
+    [Fact]
+    public void TestMemberNamesOnRequiredFieldArg()
+    {
+        var schema = SchemaBuilder.FromObject<ValidationTestsContext>();
+        schema.Query().AddField("movieById", new { movieId = ArgumentHelper.Required<int>() }, (ctx, args) => ctx.Movies.FirstOrDefault(m => m.Id == args.movieId), "Movie");
+
+        var result = Execute(schema, "{ movieById { id } }");
+
+        Assert.Single(result.Errors!);
+        AssertMembers(result, "Field 'movieById' - missing required argument 'movieId'", "movieId");
+    }
+
+    [Fact]
+    public void TestSameMessageOnTwoMembersIsOneErrorWithBothNames()
+    {
+        var schema = SchemaBuilder.FromObject<ValidationTestsContext>();
+        schema.Mutation().Add("localized", (LocalizedArgs args) => true);
+
+        var culture = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = new CultureInfo("af");
+            var result = Execute(schema, @"mutation { localized(name: ""toolong"", email: ""toolong"") }");
+            Assert.Single(result.Errors!);
+            AssertMembers(result, "Field 'localized' - Die veld is te lank.", "name", "email");
+
+            CultureInfo.CurrentUICulture = new CultureInfo("en");
+            result = Execute(schema, @"mutation { localized(name: ""toolong"", email: ""ok"") }");
+            Assert.Single(result.Errors!);
+            AssertMembers(result, "Field 'localized' - This field is too long.", "name");
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = culture;
+        }
+    }
+
+    [Fact]
+    public void TestObjectLevelErrorHasNoMemberNames()
+    {
+        var schema = SchemaBuilder.FromObject<ValidationTestsContext>();
+        schema.Mutation().Add("range", (ObjectLevelArgs args) => true);
+
+        var result = Execute(schema, "mutation { range(min: 2, max: 1) }");
+
+        Assert.Equal(2, result.Errors!.Count);
+        Assert.DoesNotContain("memberNames", Assert.Single(result.Errors, e => e.Message == "Field 'range' - Range is not valid").Extensions ?? []);
+        AssertMembers(result, "Field 'range' - Min must be less than max", "min", "max");
+    }
+
+    [Theory]
+    [InlineData("mutation { custom(name: \"x\") }")]
+    [InlineData("{ custom(name: \"x\") { id } }")]
+    [InlineData("mutation { customAttribute(name: \"x\") }")]
+    [InlineData("{ customAttribute(name: \"x\") { id } }")]
+    public void TestAddErrorWithExtensions(string query)
+    {
+        var schema = SchemaBuilder.FromObject<ValidationTestsContext>();
+        schema.Mutation().Add("custom", (PersonArgs args) => true).AddValidator<ExtensionsValidator>();
+        schema.Query().AddField("custom", new PersonArgs(), (ctx, args) => ctx.Movies.Where(m => m.Title == args.Name), "Movies").AddValidator<ExtensionsValidator>();
+        schema.Mutation().Add("customAttribute", (ArgsWithExtensionsValidator args) => true);
+        schema.Query().AddField("customAttribute", new ArgsWithExtensionsValidator(), (ctx, args) => ctx.Movies.Where(m => m.Title == args.Name), "Movies");
+
+        var result = Execute(schema, query);
+
+        // each error keeps its own extensions, including two that only differ in them
+        Assert.Equal(["Not valid", "Not valid", "Plain"], result.Errors!.Select(e => e.Message.Split(" - ")[1]));
+        Assert.Equal(1, result.Errors![0].Extensions!["code"]);
+        Assert.Equal(2, result.Errors[1].Extensions!["code"]);
+        Assert.DoesNotContain("code", result.Errors[2].Extensions ?? []);
+    }
+
+    [Fact]
+    public void TestExtensionsOfExceptionThrownInMutation()
+    {
+        var schema = SchemaBuilder.FromObject<ValidationTestsContext>();
+        schema.Mutation().Add("throws", ThrowWithExtensions);
+
+        var result = Execute(schema, "mutation { throws }");
+
+        var error = Assert.Single(result.Errors!);
+        Assert.Equal("Nope", error.Message);
+        Assert.Equal(7, error.Extensions!["code"]);
+    }
+
+    [Theory]
+    [InlineData("mutation { nestedArgs(code: \"x\", nested: { inputCode: \"x\" }) }")]
+    [InlineData("mutation { nestedInline(nested: { inputCode: \"x\" }) }")]
+    [InlineData("{ nestedQuery(nested: { inputCode: \"x\" }) { id } }")]
+    public void TestExtensionsOfExceptionThrownInOnValidate(string query)
+    {
+        var schema = SchemaBuilder.FromObject<ValidationTestsContext>();
+        var options = new SchemaBuilderOptions { AutoCreateInputTypes = true };
+        schema.Mutation().Add("nestedArgs", (RenamedArgs args) => true, options);
+        schema.Mutation().Add("nestedInline", (RenamedInput nested) => true, options);
+        schema.Query().AddField("nestedQuery", new { nested = (RenamedInput?)null }, (ctx, args) => ctx.Movies, "Movies");
+        schema.Type<RenamedInput>().OnValidate += _ => throw new EntityGraphQLException("Nope", new Dictionary<string, object> { { "code", 7 } });
+
+        var result = Execute(schema, query);
+
+        var error = Assert.Single(result.Errors!);
+        Assert.EndsWith("Nope", error.Message);
+        Assert.Equal(7, error.Extensions!["code"]);
+    }
+
+    private static bool ThrowWithExtensions() => throw new EntityGraphQLException("Nope", new Dictionary<string, object> { { "code", 7 } });
+
+    [Fact]
+    public void TestMemberNamesOnSubscriptionArgs()
+    {
+        var schema = SchemaBuilder.FromObject<ValidationTestsContext>();
+        schema.Subscription().Add("onMovie", ([StringLength(5, ErrorMessage = "Genre is too long")] string genre) => new Broadcaster<Movie>());
+
+        var result = Execute(schema, @"subscription { onMovie(genre: ""too long"") { id } }");
+
+        Assert.Single(result.Errors!);
+        AssertMembers(result, "Field 'onMovie' - Genre is too long", "genre");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TestMemberNamesOnServiceFieldArgs(bool bulk)
+    {
+        // the bulk loader, and the data a service field reads from the context, are built and validated apart from the field
+        var schema = SchemaBuilder.FromObject<ValidationTestsContext>();
+        var field = schema.Type<Movie>().AddField("score", new ScoreArgs(), "Score").Resolve<ScoreService>((movie, args, scores) => scores.Score(movie.Title.Substring(0, args.Length)));
+        if (bulk)
+            field.ResolveBulk<ScoreService, int, int>(movie => movie.Id, (ids, args, scores) => scores.ScoreAll(ids, args.Length));
+        var services = new ServiceCollection().AddSingleton(new ScoreService()).BuildServiceProvider();
+
+        var result = Execute(schema, "{ movies { score(length: 20) } }", services);
+
+        Assert.Single(result.Errors!);
+        AssertMembers(result, "Field 'score' - Length is too long", "length");
+    }
+
+    [Fact]
+    public void TestMemberNamesOnFieldUsedInFilter()
+    {
+        var schema = SchemaBuilder.FromObject<ValidationTestsContext>();
+        schema.Type<Movie>().AddField("startsWith", new { prefix = ArgumentHelper.Required<string>() }, (movie, args) => movie.Title.StartsWith(args.prefix), "Prefix");
+        schema.Query().GetField("movies", null).UseFilter();
+
+        var result = Execute(schema, @"{ movies(filter: ""startsWith == true"") { id } }");
+
+        Assert.Single(result.Errors!);
+        AssertMembers(result, "Field 'movies' - Field 'startsWith' - missing required argument 'prefix'", "prefix");
+    }
+
+    [Fact]
+    public void TestErrorsWithEqualListExtensionsAreEqual()
+    {
+        static GraphQLError Error(params string[] names) => new("Same", new Dictionary<string, object> { { "memberNames", names.ToList() } });
+
+        Assert.Single(new[] { Error("a"), Error("a") }.Distinct());
+        Assert.Equal(2, new[] { Error("a"), Error("b") }.Distinct().Count());
+    }
+
     private static bool AddPerson(PersonArgs args)
     {
         return true;
@@ -740,4 +985,82 @@ internal class AddressInput
 
     [StringLength(5, MinimumLength = 5, ErrorMessage = "Zip code must be exactly 5 characters")]
     public string ZipCode { get; set; } = default!;
+}
+
+[GraphQLArguments]
+internal class RenamedArgs
+{
+    [StringLength(5, ErrorMessage = "Argument code is too long")]
+    public string Code { get; set; } = string.Empty;
+
+    public RenamedInput Nested { get; set; } = new();
+}
+
+internal class RenamedInput
+{
+    [GraphQLField("inputCode")]
+    [StringLength(5, ErrorMessage = "Nested code is too long")]
+    public string Code { get; set; } = string.Empty;
+}
+
+[GraphQLArguments]
+internal class LocalizedArgs
+{
+    [StringLength(5, ErrorMessageResourceType = typeof(LocalizedMessages), ErrorMessageResourceName = nameof(LocalizedMessages.TooLong))]
+    public string Name { get; set; } = string.Empty;
+
+    [StringLength(5, ErrorMessageResourceType = typeof(LocalizedMessages), ErrorMessageResourceName = nameof(LocalizedMessages.TooLong))]
+    public string Email { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// Stands in for the class generated from a .resx file
+/// </summary>
+public static class LocalizedMessages
+{
+    public static string TooLong => CultureInfo.CurrentUICulture.Name == "af" ? "Die veld is te lank." : "This field is too long.";
+}
+
+[GraphQLArguments]
+internal class ObjectLevelArgs : IValidatableObject
+{
+    public int Min { get; set; }
+    public int Max { get; set; }
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        yield return new ValidationResult("Range is not valid");
+        yield return new ValidationResult("Min must be less than max", [nameof(Min), nameof(Max)]);
+    }
+}
+
+[GraphQLArguments]
+[ArgumentValidator(typeof(ExtensionsValidator))]
+internal class ArgsWithExtensionsValidator
+{
+    public string Name { get; set; } = string.Empty;
+}
+
+internal class ExtensionsValidator : IArgumentValidator
+{
+    public System.Threading.Tasks.Task ValidateAsync(ArgumentValidatorContext context)
+    {
+        context.AddError("Not valid", new Dictionary<string, object> { { "code", 1 } });
+        context.AddError("Not valid", new Dictionary<string, object> { { "code", 2 } });
+        context.AddError("Plain");
+        return System.Threading.Tasks.Task.CompletedTask;
+    }
+}
+
+internal class ScoreArgs
+{
+    [Range(1, 10, ErrorMessage = "Length is too long")]
+    public int Length { get; set; } = 1;
+}
+
+internal class ScoreService
+{
+    public int Score(string title) => title.Length;
+
+    public IDictionary<int, int> ScoreAll(IEnumerable<int> ids, int length) => ids.ToDictionary(id => id, _ => length);
 }

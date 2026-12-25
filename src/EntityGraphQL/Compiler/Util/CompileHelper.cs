@@ -5,6 +5,7 @@ using System.Linq.Expressions;
 using System.Threading;
 using EntityGraphQL.Compiler.Util;
 using EntityGraphQL.Schema;
+using EntityGraphQL.Schema.Validators;
 
 namespace EntityGraphQL.Compiler;
 
@@ -112,12 +113,12 @@ public static class GraphQLHelper
                 argumentValue = invokeContext.Arguments;
             }
 
-            validationErrors.UnionWith(invokeContext.Errors);
+            ArgumentValidationErrors.AddRange(validationErrors, invokeContext.ErrorsWithExtensions);
         }
 
         if (validationErrors.Count > 0)
         {
-            throw new EntityGraphQLException(GraphQLErrorCategory.DocumentError, validationErrors);
+            throw new EntityGraphQLException(GraphQLErrorCategory.DocumentError, ArgumentValidationErrors.ToErrors(validationErrors));
         }
     }
 }

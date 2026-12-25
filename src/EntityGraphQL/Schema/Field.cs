@@ -6,6 +6,7 @@ using EntityGraphQL.Compiler;
 using EntityGraphQL.Compiler.Util;
 using EntityGraphQL.Extensions;
 using EntityGraphQL.Schema.FieldExtensions;
+using EntityGraphQL.Schema.Validators;
 
 namespace EntityGraphQL.Schema;
 
@@ -322,7 +323,7 @@ public class Field : BaseField
     {
         object? argumentValue = null;
         Expression? result = fieldExpression;
-        var validationErrors = new HashSet<string>();
+        var validationErrors = new ArgumentValidationErrors();
         var originalArgParam = ArgumentsParameter;
         ParameterExpression? newArgParam = null;
 
